@@ -1,0 +1,811 @@
+#include "solver.hpp"
+#include <cstring>
+
+Solver::Solver()
+{
+    std::memset(&dataProcessor, 0, sizeof(dataProcessor));
+    quad_vao = 0;
+    blit_program = 0;
+}
+
+void Solver::cleanup()
+{
+    // Clean up Voronoi resources
+    if (dataProcessor.voronoi.vao) {
+        GLint vboId = 0;
+        glBindVertexArray(dataProcessor.voronoi.vao);
+        glGetVertexAttribiv(0, GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING, &vboId);
+        glBindVertexArray(0);
+        if (vboId > 0) {
+            GLuint uVboId = static_cast<GLuint>(vboId);
+            glDeleteBuffers(1, &uVboId);
+        }
+        glDeleteVertexArrays(1, &dataProcessor.voronoi.vao);
+        dataProcessor.voronoi.vao = 0;
+    }
+    if (dataProcessor.voronoi.pts) {
+        glDeleteBuffers(1, &dataProcessor.voronoi.pts);
+        dataProcessor.voronoi.pts = 0;
+    }
+    if (dataProcessor.voronoi.pts_back) {
+        glDeleteBuffers(1, &dataProcessor.voronoi.pts_back);
+        dataProcessor.voronoi.pts_back = 0;
+    }
+    if (dataProcessor.voronoi.prog) {
+        glDeleteProgram(dataProcessor.voronoi.prog);
+        dataProcessor.voronoi.prog = 0;
+    }
+    if (dataProcessor.voronoi.tex) {
+        glDeleteTextures(1, &dataProcessor.voronoi.tex);
+        dataProcessor.voronoi.tex = 0;
+    }
+    if (dataProcessor.voronoi.depth) {
+        glDeleteTextures(1, &dataProcessor.voronoi.depth);
+        dataProcessor.voronoi.depth = 0;
+    }
+    
+    // Clean up Sum resources
+    if (dataProcessor.sum.vao) {
+        GLint vboId = 0;
+        glBindVertexArray(dataProcessor.sum.vao);
+        glGetVertexAttribiv(0, GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING, &vboId);
+        glBindVertexArray(0);
+        if (vboId > 0) {
+            GLuint uVboId = static_cast<GLuint>(vboId);
+            glDeleteBuffers(1, &uVboId);
+        }
+        glDeleteVertexArrays(1, &dataProcessor.sum.vao);
+        dataProcessor.sum.vao = 0;
+    }
+    if (dataProcessor.sum.tex) {
+        glDeleteTextures(1, &dataProcessor.sum.tex);
+        dataProcessor.sum.tex = 0;
+    }
+    if (dataProcessor.sum.fbo) {
+        glDeleteFramebuffers(1, &dataProcessor.sum.fbo);
+        dataProcessor.sum.fbo = 0;
+    }
+    if (dataProcessor.sum.prog) {
+        glDeleteProgram(dataProcessor.sum.prog);
+        dataProcessor.sum.prog = 0;
+    }
+    
+    // Clean up Feedback resources
+    if (dataProcessor.feedback.vao) {
+        GLint vboId = 0;
+        glBindVertexArray(dataProcessor.feedback.vao);
+        glGetVertexAttribiv(0, GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING, &vboId);
+        glBindVertexArray(0);
+        if (vboId > 0) {
+            GLuint uVboId = static_cast<GLuint>(vboId);
+            glDeleteBuffers(1, &uVboId);
+        }
+        glDeleteVertexArrays(1, &dataProcessor.feedback.vao);
+        dataProcessor.feedback.vao = 0;
+    }
+    if (dataProcessor.feedback.prog) {
+        glDeleteProgram(dataProcessor.feedback.prog);
+        dataProcessor.feedback.prog = 0;
+    }
+    
+    // Clean up Stipples resources
+    if (dataProcessor.stipples.vao) {
+        GLint vboId = 0;
+        glBindVertexArray(dataProcessor.stipples.vao);
+        glGetVertexAttribiv(0, GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING, &vboId);
+        glBindVertexArray(0);
+        if (vboId > 0) {
+            GLuint uVboId = static_cast<GLuint>(vboId);
+            glDeleteBuffers(1, &uVboId);
+        }
+        glDeleteVertexArrays(1, &dataProcessor.stipples.vao);
+        dataProcessor.stipples.vao = 0;
+    }
+    if (dataProcessor.stipples.prog) {
+        glDeleteProgram(dataProcessor.stipples.prog);
+        dataProcessor.stipples.prog = 0;
+    }
+    
+    // Clean up renderscreenStipples and renderscreenQuad
+    if (dataProcessor.renderscreenStipples.framebuffer) {
+        glDeleteFramebuffers(1, &dataProcessor.renderscreenStipples.framebuffer);
+        dataProcessor.renderscreenStipples.framebuffer = 0;
+    }
+    if (dataProcessor.renderscreenStipples.textureColorbuffer) {
+        glDeleteTextures(1, &dataProcessor.renderscreenStipples.textureColorbuffer);
+        dataProcessor.renderscreenStipples.textureColorbuffer = 0;
+    }
+    if (dataProcessor.renderscreenStipples.rbo) {
+        glDeleteRenderbuffers(1, &dataProcessor.renderscreenStipples.rbo);
+        dataProcessor.renderscreenStipples.rbo = 0;
+    }
+    
+    if (dataProcessor.renderscreenQuad.framebuffer) {
+        glDeleteFramebuffers(1, &dataProcessor.renderscreenQuad.framebuffer);
+        dataProcessor.renderscreenQuad.framebuffer = 0;
+    }
+    if (dataProcessor.renderscreenQuad.textureColorbuffer) {
+        glDeleteTextures(1, &dataProcessor.renderscreenQuad.textureColorbuffer);
+        dataProcessor.renderscreenQuad.textureColorbuffer = 0;
+    }
+    if (dataProcessor.renderscreenQuad.rbo) {
+        glDeleteRenderbuffers(1, &dataProcessor.renderscreenQuad.rbo);
+        dataProcessor.renderscreenQuad.rbo = 0;
+    }
+    
+    if (quad_vao) {
+        GLint vboId = 0;
+        glBindVertexArray(quad_vao);
+        glGetVertexAttribiv(0, GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING, &vboId);
+        glBindVertexArray(0);
+        if (vboId > 0) {
+            GLuint uVboId = static_cast<GLuint>(vboId);
+            glDeleteBuffers(1, &uVboId);
+        }
+        glDeleteVertexArrays(1, &quad_vao);
+        quad_vao = 0;
+    }
+    if (blit_program) {
+        glDeleteProgram(blit_program);
+        blit_program = 0;
+    }
+}
+
+
+void  Solver::check_shader(GLuint shader)
+{
+    GLint status;
+    glGetShaderiv(shader, GL_COMPILE_STATUS, &status);
+    if (status == GL_FALSE)
+    {
+        GLint log_length;
+        glGetShaderiv(shader, GL_INFO_LOG_LENGTH, &log_length);
+
+        GLchar* info_log = (GLchar*)malloc((log_length + 1) * sizeof(GLchar));
+        glGetShaderInfoLog(shader, log_length, NULL, info_log);
+        fprintf(stderr, "Error: shader failed with error '%s'\n", info_log);
+        exit(-1);
+    }
+}
+
+GLuint  Solver::shader_compile(GLenum type, const GLchar* src)
+{
+    assert(type == GL_VERTEX_SHADER || type == GL_FRAGMENT_SHADER);
+
+    GLuint shader = glCreateShader(type);
+    glShaderSource(shader, 1, &src, NULL);
+    glCompileShader(shader);
+
+    check_shader(shader);
+    return shader;
+}
+
+void  Solver::program_check(GLuint program)
+{
+    GLint status;
+    glGetProgramiv(program, GL_LINK_STATUS, &status);
+    if (status == GL_FALSE)
+    {
+        GLint log_length;
+        glGetProgramiv(program, GL_INFO_LOG_LENGTH, &log_length);
+
+        GLchar* info_log = (GLchar*)malloc((log_length + 1) * sizeof(GLchar));
+        glGetProgramInfoLog(program, log_length, NULL, info_log);
+        fprintf(stderr, "Error: linking failed with error '%s'\n", info_log);
+        exit(-1);
+    }
+}
+
+GLuint  Solver::program_link(GLuint vert, GLuint frag)
+{
+    GLuint program = glCreateProgram();
+    glAttachShader(program, vert);
+    glAttachShader(program, frag);
+    glLinkProgram(program);
+
+    program_check(program);
+    return program;
+}
+
+
+void Solver::fbo_check(const char* description)
+{   /*  Check to see if the framebuffer is complete  */
+    int status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    if (status != GL_FRAMEBUFFER_COMPLETE)
+    {
+        fprintf(stderr, "Error: %s framebuffer is incomplete (%i)\n",
+                description, status);
+        exit(-1);
+    }
+}
+
+void Solver::teardown(GLint* viewport)
+{
+    glBindVertexArray(0);
+    glUseProgram(0);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glBindTexture(GL_TEXTURE_2D, 0);
+
+    if (viewport)
+    {
+        glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+    }
+}
+
+/*
+ *  Builds a quad covering the viewport, returning the relevant VAO
+ */
+GLuint Solver::quad_new()
+{
+    GLfloat verts[] = {-1.0f, -1.0f,     1.0f, -1.0f,
+                        1.0f,  1.0f,    -1.0f,  1.0f};
+    GLuint vbo;
+    GLuint vao;
+
+    glGenVertexArrays(1, &vao);
+    glGenBuffers(1, &vbo);
+
+    glBindVertexArray(vao);
+        glBindBuffer(GL_ARRAY_BUFFER, vbo);
+        glBufferData(GL_ARRAY_BUFFER, sizeof(verts), verts, GL_STATIC_DRAW);
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, 0);
+    glBindVertexArray(0);
+
+    CHECKGLERROR();
+
+    return vao;
+}
+
+void Solver::set_aspect_ratio()
+{
+    if (width > height)
+    {
+        sx = 1.0f;
+        sy = (float)width / (float)height;
+    }
+    else
+    {
+        sx = (float)height / (float)width;
+        sy = 1.0f;
+    }
+}
+
+
+
+void Solver::voronoi_cone_bind(uint16_t n)
+{
+    GLuint vbo;
+    size_t bytes = (n + 2) * 3 * sizeof(float);
+    float* buf = (float*)malloc(bytes);
+
+    /* This is the tip of the cone */
+    buf[0] = 0.0f;
+    buf[1] = 0.0f;
+    buf[2] = -1.0f;
+
+    for (uint16_t i=0; i <= n; ++i)
+    {
+        float angle = 2.0f * M_PI * i / n;
+        buf[i*3 + 3] = cos(angle);
+        buf[i*3 + 4] = sin(angle);
+        buf[i*3 + 5] = 1.0f;
+    }
+
+    glGenBuffers(1, &vbo);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    glBufferData(GL_ARRAY_BUFFER, bytes, buf, GL_STATIC_DRAW);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 0, 0);
+
+    CHECKGLERROR();
+
+    free(buf);
+}
+
+/*
+ *  Builds and returns the VBO for cone instances, binding it to vertex
+ *  attribute slot 1
+ */
+GLuint Solver::voronoi_instances(GraphModule& graphModule, int samples)
+{
+    GLuint vbo;
+    size_t bytes = samples * 3 * sizeof(float);
+    float* buf = (float*)malloc(bytes);
+
+    /*  Fill the buffer with values between 0 and 1, using        *
+     *  rejection sampling to create a good initial distribution  */
+    uint16_t i=0;
+
+    float wf=static_cast<float>(width);
+    float hf=static_cast<float>(height);
+
+    int attempts = 0;
+    const int max_attempts = samples * 100;
+    while (i < samples && attempts < max_attempts)
+    {
+        attempts++;
+        int x = rand() % width;
+        int y = rand() % height;
+
+       // int x = i*(int)(width/2.0f)+(int)(width/4.0f);
+       // int y = (int)(height/4.0f);
+       uint16_t p = static_cast<uint8_t>(graphModule.img[y*width + x]);
+    //  uint16_t p = graphModule.img[(3*y)*width + 3*x];
+
+        if ( p>0)
+        {
+            buf[3*i]     = (x + 0.5f) /wf;
+            buf[3*i + 1] = (y + 0.5f) /hf;
+            buf[3*i + 2] = 0.0f;
+            i++;
+        }
+    }
+
+    if (i < samples)
+    {
+        samples = i;
+    }
+
+    glGenBuffers(1, &vbo);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    glBufferData(GL_ARRAY_BUFFER, bytes, buf, GL_DYNAMIC_DRAW);
+
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 3*sizeof(float), 0);
+    glVertexAttribDivisor(1, 1);
+
+    free(buf);
+    CHECKGLERROR();
+
+    return vbo;
+}
+
+void Solver::voronoi_new(GraphModule& graphModule)
+{
+
+    width=graphModule.textures.source_texture.width;
+    height=graphModule.textures.source_texture.height;
+
+    set_aspect_ratio();
+
+    glGenVertexArrays(1, &dataProcessor.voronoi.vao);
+
+    glBindVertexArray(dataProcessor.voronoi.vao);
+        voronoi_cone_bind(resolution);         /* Uses bound VAO   */
+        dataProcessor.voronoi.pts = voronoi_instances(graphModule, samples);            /* (same) */
+    glBindVertexArray(0);
+
+    glGenBuffers(1, &dataProcessor.voronoi.pts_back);
+    glBindBuffer(GL_ARRAY_BUFFER, dataProcessor.voronoi.pts_back);
+    glBufferData(GL_ARRAY_BUFFER, samples * 3 * sizeof(float), nullptr, GL_DYNAMIC_DRAW);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+
+    char *src_buffer = new char[MAX_SHADER_BUFFERSIZE]();
+    dataProcessor.voronoi.prog = shaderutils.CreateRenderProgram((path_string+"shaders/"+ "noise/vs_voronoi.glsl").data(),
+                                     (path_string+"shaders/"+ "noise/fs_voronoi.glsl").data(),
+                                     src_buffer);
+
+    delete [] src_buffer;
+
+    dataProcessor.voronoi.tex   = graphModule.texture_new();
+    dataProcessor.voronoi.depth = graphModule.texture_new();
+    dataProcessor.voronoi.img   = graphModule.textures.source_texture.id;
+
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+
+    glBindTexture(GL_TEXTURE_2D, dataProcessor.voronoi.tex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, width, height,
+                 0, GL_RGB, GL_UNSIGNED_BYTE, 0);
+
+    glBindTexture(GL_TEXTURE_2D, dataProcessor.voronoi.depth);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT, width, height,
+                 0, GL_DEPTH_COMPONENT, GL_FLOAT, 0);
+
+    glBindTexture(GL_TEXTURE_2D, dataProcessor.voronoi.img);
+
+    glGenFramebuffers(1, &dataProcessor.voronoi.fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, dataProcessor.voronoi.fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                           GL_TEXTURE_2D, dataProcessor.voronoi.tex, 0);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,
+                           GL_TEXTURE_2D, dataProcessor.voronoi.depth, 0);
+    fbo_check("voronoi");
+
+    CHECKGLERROR();
+
+    teardown(NULL);
+}
+
+void Solver::voronoi_draw(GraphModule& graphModule)
+{
+    glBindFramebuffer(GL_FRAMEBUFFER, dataProcessor.voronoi.fbo);
+
+    GLint viewport[4];
+    //save view port
+    glGetIntegerv(GL_VIEWPORT, viewport);
+    glViewport(0, 0, width, height);
+
+    glEnable(GL_DEPTH_TEST);
+    glDisable(GL_BLEND);
+    glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
+    glClear(GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT);
+
+
+    float scaleCone=1.0f;
+    glUseProgram(dataProcessor.voronoi.prog);
+    glBindVertexArray(dataProcessor.voronoi.vao);
+    glUniform2f(glGetUniformLocation(dataProcessor.voronoi.prog, "scale"), scaleCone*sx, scaleCone*sy);
+    glDrawArraysInstanced(GL_TRIANGLE_FAN, 0, resolution+2, samples);
+
+    //restore viewport
+    teardown(viewport);
+    CHECKGLERROR();
+}
+
+
+void Solver::sum_new(GraphModule& graphModule)
+{
+    dataProcessor.sum.vao = quad_new();
+    dataProcessor.sum.tex = graphModule.texture_newLiner();
+    glBindTexture(GL_TEXTURE_2D, dataProcessor.sum.tex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, samples, height, 0, GL_RGBA, GL_FLOAT, 0);
+
+    glGenFramebuffers(1, &dataProcessor.sum.fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, dataProcessor.sum.fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, dataProcessor.sum.tex, 0);
+    fbo_check("sum");
+
+    char *src_buffer = new char[MAX_SHADER_BUFFERSIZE]();
+    dataProcessor.sum.prog = shaderutils.CreateRenderProgram((path_string+"shaders/"+ "noise/vs_quad.glsl").data(),
+                                     (path_string+"shaders/"+ "noise/fs_sum.glsl").data(),
+                                     src_buffer);
+    delete [] src_buffer;
+    teardown(NULL);
+    CHECKGLERROR();
+}
+
+void Solver::sum_draw(GraphModule& graphModule)
+{
+    glBindFramebuffer(GL_FRAMEBUFFER, dataProcessor.sum.fbo);
+
+    // Save viewport size and restore it later
+    GLint viewport[4];
+    glGetIntegerv(GL_VIEWPORT, viewport);
+    glViewport(0, 0, samples, height);
+    glDisable(GL_BLEND);
+    glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    glUseProgram(dataProcessor.sum.prog);
+    glBindVertexArray(dataProcessor.sum.vao);
+
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, dataProcessor.voronoi.tex);
+    glUniform1i(glGetUniformLocation(dataProcessor.sum.prog, "voronoi"), 0);
+
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, dataProcessor.voronoi.img);
+    glUniform1i(glGetUniformLocation(dataProcessor.sum.prog, "img"), 1);
+
+    glUniform1i(glGetUniformLocation(dataProcessor.sum.prog, "dark_background"), graphModule.dark_background ? 1 : 0);
+
+    glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
+
+    CHECKGLERROR();
+    teardown(viewport);
+}
+
+
+GLuint Solver::feedback_indices(uint16_t samples, GLuint pts_vbo)
+{
+    GLuint vao;
+    GLuint vbo;
+    size_t bytes = sizeof(GLuint) * samples;
+    GLuint* indices = (GLuint*)malloc(bytes);
+
+    for (uint16_t i=0; i < samples; ++i)
+    {
+        indices[i] = (GLuint)(i);
+    }
+
+    glGenVertexArrays(1, &vao);
+    glGenBuffers(1, &vbo);
+
+    glBindVertexArray(vao);
+        glBindBuffer(GL_ARRAY_BUFFER, vbo);
+        glBufferData(GL_ARRAY_BUFFER, bytes, indices, GL_STATIC_DRAW);
+        glEnableVertexAttribArray(0);
+        glVertexAttribIPointer(0, 1, GL_UNSIGNED_INT, 0, nullptr);
+
+        // Bind the old positions VBO to location 1
+        glBindBuffer(GL_ARRAY_BUFFER, pts_vbo);
+        glEnableVertexAttribArray(1);
+        glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), nullptr);
+    glBindVertexArray(0);
+    CHECKGLERROR();
+
+    free(indices);
+    return vao;
+}
+
+
+void Solver::feedback_new(GraphModule& graphModule)
+{
+
+    dataProcessor.feedback.prog = glCreateProgram();
+    //GLuint shader = shader_compile(GL_VERTEX_SHADER, feedback_src);
+
+    char *src_buffer = new char[MAX_SHADER_BUFFERSIZE]();
+    GLuint shader = shaderutils.CreateVertexShader((path_string+"shaders/"+ "noise/vs_feedback.glsl").data(), src_buffer);
+    delete [] src_buffer;
+
+    glAttachShader(dataProcessor.feedback.prog, shader);
+    glDeleteShader(shader);
+    const GLchar* varying[] = {"pos"};
+    glTransformFeedbackVaryings(dataProcessor.feedback.prog, 1, varying, GL_INTERLEAVED_ATTRIBS);
+    glLinkProgram(dataProcessor.feedback.prog);
+    program_check(dataProcessor.feedback.prog);
+
+    dataProcessor.feedback.vao = feedback_indices(samples, dataProcessor.voronoi.pts);
+
+    CHECKGLERROR();
+}
+
+
+void Solver::feedback_draw(GraphModule& graphModule)
+{
+    glEnable(GL_RASTERIZER_DISCARD);
+    glBindVertexArray(dataProcessor.feedback.vao);
+    glUseProgram(dataProcessor.feedback.prog);
+
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, dataProcessor.sum.tex);
+    glUniform1i(glGetUniformLocation(dataProcessor.feedback.prog, "summed"), 0);
+    glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, dataProcessor.voronoi.pts_back);
+
+    glBeginTransformFeedback(GL_POINTS);
+    glDrawArrays(GL_POINTS, 0, samples);
+    glEndTransformFeedback();
+
+    glDisable(GL_RASTERIZER_DISCARD);
+
+    // Copy new positions back to primary buffer
+    glBindBuffer(GL_COPY_READ_BUFFER, dataProcessor.voronoi.pts_back);
+    glBindBuffer(GL_COPY_WRITE_BUFFER, dataProcessor.voronoi.pts);
+    glCopyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, 0, 0, samples * 3 * sizeof(float));
+    glBindBuffer(GL_COPY_READ_BUFFER, 0);
+    glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
+
+    teardown(NULL);
+    CHECKGLERROR();
+    CHECKGLERROR();
+}
+
+
+
+void Solver::stipples_new(GraphModule& graphModule)
+{
+
+    glGenVertexArrays(1, &dataProcessor.stipples.vao);
+    glBindVertexArray(dataProcessor.stipples.vao);
+
+    int circleResolution=resolution;
+    {   // Make and bind a VBO that draws a simple circle
+        GLuint vbo;
+        size_t bytes = (2 + circleResolution) * 2 * sizeof(float);
+        float* buf = (float*)malloc(bytes);
+
+        buf[0] = 0;
+        buf[1] = 0;
+        for (size_t i=0; i <=circleResolution; ++i)
+        {
+            float angle = 2 * M_PI * i / circleResolution;
+            buf[i*2 + 0] = cos(angle);
+            buf[i*2 + 1] = sin(angle);
+        }
+
+        glGenBuffers(1, &vbo);
+        glBindBuffer(GL_ARRAY_BUFFER, vbo);
+        glBufferData(GL_ARRAY_BUFFER, bytes, buf, GL_STATIC_DRAW);
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, 0);
+
+        free(buf);
+    }
+
+    // Bind the Voronoi points array to location 1 in the VAO
+    glBindBuffer(GL_ARRAY_BUFFER, dataProcessor.voronoi.pts);
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 3*sizeof(float), 0);
+    glVertexAttribDivisor(1, 1);
+
+    char *src_buffer = new char[MAX_SHADER_BUFFERSIZE]();
+    dataProcessor.stipples.prog = shaderutils.CreateRenderProgram((path_string+"shaders/"+ "noise/vs_stipples.glsl").data(),
+                                     (path_string+"shaders/"+ "noise/fs_stipples.glsl").data(),
+                                     src_buffer);
+    delete [] src_buffer;
+
+    CHECKGLERROR();
+
+
+    teardown(NULL);
+
+}
+
+
+void Solver::stipples_draw(GraphModule& graphModule)
+{
+
+    // bind to framebuffer and draw scene as we normally would to color texture
+    glBindFramebuffer(GL_FRAMEBUFFER, dataProcessor.renderscreenStipples.framebuffer);
+    glEnable(GL_DEPTH_TEST);
+    // make sure we clear the framebuffer's content
+    GLint viewport[4];
+    glGetIntegerv(GL_VIEWPORT, viewport);
+    glViewport(0, 0, width, height);
+    glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+
+    glUseProgram(dataProcessor.stipples.prog);
+
+    glUniform2f(glGetUniformLocation(dataProcessor.stipples.prog, "radius"),
+                graphModule.stipple_radius * sx, graphModule.stipple_radius * sy);
+
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, graphModule.textures.source_color_texture.id);
+    glUniform1i(glGetUniformLocation(dataProcessor.stipples.prog, "color_img"), 0);
+
+    glUniform1i(glGetUniformLocation(dataProcessor.stipples.prog, "use_color"), graphModule.use_color ? 1 : 0);
+
+    glUniform1i(glGetUniformLocation(dataProcessor.stipples.prog, "palette_size"), graphModule.palette_colors);
+    if (graphModule.palette_colors > 0 && !graphModule.color_palette.empty()) {
+        glUniform3fv(glGetUniformLocation(dataProcessor.stipples.prog, "palette[0]"),
+                     graphModule.color_palette.size(),
+                     &graphModule.color_palette[0].x);
+    }
+
+    glBindVertexArray(dataProcessor.stipples.vao);
+    glDrawArraysInstanced(GL_TRIANGLE_FAN, 0, resolution+2, samples);
+
+    CHECKGLERROR();
+
+    // now bind back to default framebuffer and draw a quad plane with the attached framebuffer color texture
+     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+     glDisable(GL_DEPTH_TEST); // disable depth test so screen-space quad isn't discarded due to depth test.
+     //clear all relevant buffers
+    // glClearColor(1.0f, 1.0f, 1.0f, 1.0f); // set clear color to white (not really necessary actually, since we won't be able to see behind the quad anyways)
+    // glClear(GL_COLOR_BUFFER_BIT);
+
+
+     teardown(viewport);
+
+     CHECKGLERROR();
+}
+
+
+
+void Solver::add_setup(GraphModule& graphModule)
+{
+    quad_vao = quad_new();
+
+    char *src_buffer = new char[MAX_SHADER_BUFFERSIZE]();
+    blit_program = shaderutils.CreateRenderProgram((path_string+"shaders/"+ "noise/vs_quad.glsl").data(),
+                                     (path_string+"shaders/"+ "noise/fs_blit.glsl").data(),
+                                     src_buffer);
+    delete [] src_buffer;
+
+    CHECKGLERROR();
+
+    // framebuffer configuration Stipples
+
+    glGenFramebuffers(1, &dataProcessor.renderscreenStipples.framebuffer);
+    glBindFramebuffer(GL_FRAMEBUFFER, dataProcessor.renderscreenStipples.framebuffer);
+    // create a color attachment texture
+
+    glGenTextures(1, &dataProcessor.renderscreenStipples.textureColorbuffer);
+    glBindTexture(GL_TEXTURE_2D, dataProcessor.renderscreenStipples.textureColorbuffer);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, width, height, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, dataProcessor.renderscreenStipples.textureColorbuffer, 0);
+    // create a renderbuffer object for depth and stencil attachment (we won't be sampling these)
+    glGenRenderbuffers(1, &dataProcessor.renderscreenStipples.rbo);
+    glBindRenderbuffer(GL_RENDERBUFFER, dataProcessor.renderscreenStipples.rbo);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, width, height); // use a single renderbuffer object for both a depth AND stencil buffer.
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, dataProcessor.renderscreenStipples.rbo); // now actually attach it
+    // now that we actually created the framebuffer and added all attachments we want to check if it is actually complete now
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+        std::cout << "ERROR::FRAMEBUFFER:: Framebuffer is not complete!" << std::endl;
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
+     CHECKGLERROR();
+
+    // framebuffer configuration Stipples
+
+    glGenFramebuffers(1, &dataProcessor.renderscreenQuad.framebuffer);
+    glBindFramebuffer(GL_FRAMEBUFFER, dataProcessor.renderscreenQuad.framebuffer);
+    // create a color attachment texture
+
+    glGenTextures(1, &dataProcessor.renderscreenQuad.textureColorbuffer);
+    glBindTexture(GL_TEXTURE_2D, dataProcessor.renderscreenQuad.textureColorbuffer);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, width, height, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, dataProcessor.renderscreenQuad.textureColorbuffer, 0);
+    // create a renderbuffer object for depth and stencil attachment (we won't be sampling these)
+
+    glGenRenderbuffers(1, &dataProcessor.renderscreenQuad.rbo);
+    glBindRenderbuffer(GL_RENDERBUFFER, dataProcessor.renderscreenQuad.rbo);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, width, height); // use a single renderbuffer object for both a depth AND stencil buffer.
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, dataProcessor.renderscreenQuad.rbo); // now actually attach it
+    // now that we actually created the framebuffer and added all attachments we want to check if it is actually complete now
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+        std::cout << "ERROR::FRAMEBUFFER:: Framebuffer is not complete!" << std::endl;
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
+     CHECKGLERROR();
+
+
+}
+
+
+
+void Solver::draw_quad(GraphModule& graphModule)
+{
+
+     // bind to framebuffer and draw scene as we normally would to color texture
+    glBindFramebuffer(GL_FRAMEBUFFER, dataProcessor.renderscreenQuad.framebuffer);
+   // glEnable(GL_DEPTH_TEST);
+    // make sure we clear the framebuffer's content
+
+    GLint viewport[4];
+    glGetIntegerv(GL_VIEWPORT, viewport);
+    glViewport(0, 0, width, height);
+    glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
+
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT); // we're not using the stencil buffer now
+    glUseProgram(dataProcessor.stipples.prog);
+
+    glUniform2f(glGetUniformLocation(dataProcessor.stipples.prog, "radius"),
+                radius * sx, radius * sy);
+    glBindVertexArray(dataProcessor.stipples.vao);
+    glDrawArraysInstanced(GL_TRIANGLE_FAN, 0, resolution+2, samples);
+
+
+    /*  Then draw the quad   */
+    glBindVertexArray(quad_vao);
+    glUseProgram(blit_program);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, dataProcessor.voronoi.tex);
+    glUniform1i(glGetUniformLocation(blit_program, "tex"), 0);
+    glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
+
+
+
+
+    CHECKGLERROR();
+
+    // now bind back to default framebuffer and draw a quad plane with the attached framebuffer color texture
+     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+     glDisable(GL_DEPTH_TEST); // disable depth test so screen-space quad isn't discarded due to depth test.
+     // clear all relevant buffers
+   //  glClearColor(1.0f, 1.0f, 1.0f, 1.0f); // set clear color to white (not really necessary actually, since we won't be able to see behind the quad anyways)
+   //  glClear(GL_COLOR_BUFFER_BIT);
+
+    teardown(viewport);
+
+    CHECKGLERROR();
+
+}
+
+
+
+
+
+
+
+
+
+

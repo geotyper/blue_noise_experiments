@@ -1,0 +1,9 @@
+build/
+.vscode/
+.idea/
+.DS_Store
+*.o
+*.a
+*.so
+*.out
+SwingLine
