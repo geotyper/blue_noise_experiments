@@ -140,6 +140,8 @@ public:
    bool current_trace_seams_with_points = false;
    float current_seam_point_size = 0.0f;
    float current_seam_point_spacing = 0.0f;
+   GLuint current_texture_id = 0;
+   bool current_dark_background = false;
 
    void precompute_distributed_noise(float r_base, float r_edge);
    void update_distributed_noise(GraphModule &graphModule, int grid_size, int tiling_mode, bool show_single_tile, bool show_seams);

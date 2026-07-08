@@ -6,6 +6,8 @@ Solver::Solver()
     std::memset(&dataProcessor, 0, sizeof(dataProcessor));
     quad_vao = 0;
     blit_program = 0;
+    current_texture_id = 0;
+    current_dark_background = false;
 }
 
 void Solver::cleanup()
@@ -1020,6 +1022,8 @@ void Solver::update_distributed_noise(GraphModule& graphModule, int grid_size, i
         graphModule.distributed_trace_seams_with_points == current_trace_seams_with_points &&
         graphModule.distributed_seam_point_size == current_seam_point_size &&
         graphModule.distributed_seam_point_spacing == current_seam_point_spacing &&
+        graphModule.textures.source_texture.id == current_texture_id &&
+        graphModule.dark_background == current_dark_background &&
         dist_points_vao != 0) {
         return; // nothing changed
     }
@@ -1036,6 +1040,8 @@ void Solver::update_distributed_noise(GraphModule& graphModule, int grid_size, i
     current_trace_seams_with_points = graphModule.distributed_trace_seams_with_points;
     current_seam_point_size = graphModule.distributed_seam_point_size;
     current_seam_point_spacing = graphModule.distributed_seam_point_spacing;
+    current_texture_id = graphModule.textures.source_texture.id;
+    current_dark_background = graphModule.dark_background;
 
     int w = show_single_tile ? 1 : grid_size;
     int h = show_single_tile ? 1 : grid_size;
