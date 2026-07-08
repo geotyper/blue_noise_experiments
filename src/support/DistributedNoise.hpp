@@ -18,6 +18,7 @@ namespace DistributedNoise {
 struct Point {
     float x, y;
     int id; // 0 = T (tile base), 1 = E (edge)
+    float rank;
 };
 
 struct Triangle {

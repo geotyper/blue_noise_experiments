@@ -48,7 +48,7 @@ std::vector<Point> poisson_disk_sample(float r, int max_attempts) {
     std::uniform_real_distribution<float> dis(0.0f, 1.0f);
 
     // Insert first point
-    Point p0 = {dis(gen), dis(gen), 0};
+    Point p0 = {dis(gen), dis(gen), 0, 0.0f};
     points.push_back(p0);
     active_list.push_back(p0);
     grid[std::clamp(int(p0.x / cell_size), 0, grid_width - 1)][std::clamp(int(p0.y / cell_size), 0, grid_height - 1)] = 0;
@@ -64,7 +64,7 @@ std::vector<Point> poisson_disk_sample(float r, int max_attempts) {
             std::uniform_real_distribution<float> radius_dis(r, 2.0f * r);
             float theta = angle_dis(gen);
             float radius = radius_dis(gen);
-            Point new_p = {p.x + radius * std::cos(theta), p.y + radius * std::sin(theta), 0};
+            Point new_p = {p.x + radius * std::cos(theta), p.y + radius * std::sin(theta), 0, 0.0f};
 
             if (new_p.x >= 0.0f && new_p.x <= 1.0f && new_p.y >= 0.0f && new_p.y <= 1.0f) {
                 int gx = std::clamp(int(new_p.x / cell_size), 0, grid_width - 1);
@@ -104,6 +104,10 @@ std::vector<Point> poisson_disk_sample(float r, int max_attempts) {
               active_list.erase(active_list.begin() + idx);
           }
       }
+
+      for (size_t i = 0; i < points.size(); ++i) {
+          points[i].rank = (float)i / points.size();
+      }
       return points;
 }
 
@@ -112,9 +116,9 @@ std::vector<Triangle> delaunay_triangulate(std::vector<Point>& points) {
     std::vector<Point> pts = points;
     
     // Add super-triangle vertices
-    pts.push_back({-10.0f, -10.0f, -1});
-    pts.push_back({10.0f, -10.0f, -2});
-    pts.push_back({0.0f, 10.0f, -3});
+    pts.push_back({-10.0f, -10.0f, -1, 0.0f});
+    pts.push_back({10.0f, -10.0f, -2, 0.0f});
+    pts.push_back({0.0f, 10.0f, -3, 0.0f});
 
     std::vector<Triangle> triangles;
     auto make_triangle = [&](int p1, int p2, int p3) {
@@ -450,7 +454,7 @@ std::vector<WangTile> precompute_wang_tiles(float r_base, float r_edge) {
 
         // Convert final Point vector to glm::vec3 format for GPU rendering
         for (const auto& p : P) {
-            tiles[i].points.push_back(glm::vec3(p.x, p.y, 0.0f));
+            tiles[i].points.push_back(glm::vec3(p.x, p.y, p.rank));
         }
     }
     std::cout << "Wang Tiles Precomputed Successfully!" << std::endl;
@@ -515,10 +519,10 @@ std::vector<glm::vec3> tile_grid(const std::vector<WangTile>& tiles,
                         float intensity = img_data[img_y * img_w + img_x] / 255.0f;
                         float D = dark_background ? intensity : (1.0f - intensity);
                         D *= density_scale;
-                        float rank = (float)idx / S;
+                        float rank = p.z; // rank stored in z coordinate
                         if (rank >= D) continue;
                     }
-                    total_points.push_back(glm::vec3(p.x + x, p.y + y, 0.0f));
+                    total_points.push_back(glm::vec3(p.x + x, p.y + y, p.z));
                 }
 
                 // Collect seam lines in grid space
@@ -545,10 +549,10 @@ std::vector<glm::vec3> tile_grid(const std::vector<WangTile>& tiles,
                         float intensity = img_data[img_y * img_w + img_x] / 255.0f;
                         float D = dark_background ? intensity : (1.0f - intensity);
                         D *= density_scale;
-                        float rank = (float)idx / S;
+                        float rank = p.rank;
                         if (rank >= D) continue;
                     }
-                    total_points.push_back(glm::vec3(p.x + x, p.y + y, 0.0f));
+                    total_points.push_back(glm::vec3(p.x + x, p.y + y, p.rank));
                 }
             }
         }
