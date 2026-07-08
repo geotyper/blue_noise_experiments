@@ -1,4 +1,6 @@
 #include "DistributedNoise.hpp"
+#include <chrono>
+#include <random>
 
 namespace DistributedNoise {
 
@@ -44,7 +46,11 @@ std::vector<Point> poisson_disk_sample(float r, int max_attempts) {
 
     std::vector<Point> active_list;
     std::random_device rd;
-    std::mt19937 gen(rd());
+    unsigned int seed = rd();
+    if (seed == 0) {
+        seed = std::chrono::system_clock::now().time_since_epoch().count();
+    }
+    std::mt19937 gen(seed);
     std::uniform_real_distribution<float> dis(0.0f, 1.0f);
 
     // Insert first point
@@ -105,6 +111,7 @@ std::vector<Point> poisson_disk_sample(float r, int max_attempts) {
           }
       }
 
+      std::shuffle(points.begin(), points.end(), gen);
       for (size_t i = 0; i < points.size(); ++i) {
           points[i].rank = (float)i / points.size();
       }
@@ -557,6 +564,7 @@ std::vector<glm::vec3> tile_grid(const std::vector<WangTile>& tiles,
             }
         }
     }
+
     return total_points;
 }
 
