@@ -340,33 +340,53 @@ void GraphModule::GuiRender(GLuint* tex_index)
         ImVec2 uv1 = ImVec2((10.0f+100.0f)/256.0f, (10.0f+200.0f)/256.0f);
 
         ImGui::Begin("Texture Source file viewer");
+           static float zoom_src = 1.0f;
+           ImGui::SliderFloat("Zoom", &zoom_src, 0.1f, 3.0f, "%.2fx");
            ImGui::Text("pointer = %p",   (void*)(intptr_t)textures.source_color_texture.id);
            ImGui::Text("size = %d x %d", textures.source_color_texture.width, textures.source_color_texture.height);
-           ImGui::Image((void*)(intptr_t)textures.source_color_texture.id, ImVec2(textures.source_color_texture.width, textures.source_color_texture.height));
+           ImGui::Image((void*)(intptr_t)textures.source_color_texture.id, 
+                        ImVec2(textures.source_color_texture.width * zoom_src, 
+                               textures.source_color_texture.height * zoom_src));
         ImGui::End();
 
         ImGui::Begin("Texture voronoi color viewer");
+           static float zoom_vc = 1.0f;
+           ImGui::SliderFloat("Zoom", &zoom_vc, 0.1f, 3.0f, "%.2fx");
            ImGui::Text("pointer = %p",   (void*)(intptr_t)tex_index[0]);
            ImGui::Text("size = %d x %d", textures.source_texture.width, textures.source_texture.height);
-           ImGui::Image((void*)(intptr_t)tex_index[0], ImVec2(textures.source_texture.width, textures.source_texture.height));
+           ImGui::Image((void*)(intptr_t)tex_index[0], 
+                        ImVec2(textures.source_texture.width * zoom_vc, 
+                               textures.source_texture.height * zoom_vc));
         ImGui::End();
 
         ImGui::Begin("Texture voronoi depth viewer");
+           static float zoom_vd = 1.0f;
+           ImGui::SliderFloat("Zoom", &zoom_vd, 0.1f, 3.0f, "%.2fx");
            ImGui::Text("pointer = %p",   (void*)(intptr_t)tex_index[1]);
            ImGui::Text("size = %d x %d", textures.source_texture.width, textures.source_texture.height);
-           ImGui::Image((void*)(intptr_t)tex_index[1], ImVec2(textures.source_texture.width, textures.source_texture.height));
+           ImGui::Image((void*)(intptr_t)tex_index[1], 
+                        ImVec2(textures.source_texture.width * zoom_vd, 
+                               textures.source_texture.height * zoom_vd));
         ImGui::End();
 
         ImGui::Begin("Texture stipples viewer");
+           static float zoom_st = 1.0f;
+           ImGui::SliderFloat("Zoom", &zoom_st, 0.1f, 3.0f, "%.2fx");
            ImGui::Text("pointer = %p",   (void*)(intptr_t)tex_index[2]);
            ImGui::Text("size = %d x %d", textures.source_texture.width, textures.source_texture.height);
-           ImGui::Image((void*)(intptr_t)tex_index[2], ImVec2(textures.source_texture.width, textures.source_texture.height));
+           ImGui::Image((void*)(intptr_t)tex_index[2], 
+                        ImVec2(textures.source_texture.width * zoom_st, 
+                               textures.source_texture.height * zoom_st));
         ImGui::End();
 
         ImGui::Begin("Texture quad viewer");
+           static float zoom_q = 1.0f;
+           ImGui::SliderFloat("Zoom", &zoom_q, 0.1f, 3.0f, "%.2fx");
            ImGui::Text("pointer = %p",   (void*)(intptr_t)tex_index[3]);
            ImGui::Text("size = %d x %d", textures.source_texture.width, textures.source_texture.height);
-           ImGui::Image((void*)(intptr_t)tex_index[3], ImVec2(textures.source_texture.width, textures.source_texture.height));
+           ImGui::Image((void*)(intptr_t)tex_index[3], 
+                        ImVec2(textures.source_texture.width * zoom_q, 
+                               textures.source_texture.height * zoom_q));
         ImGui::End();
     }
 
