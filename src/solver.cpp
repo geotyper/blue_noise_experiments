@@ -488,7 +488,7 @@ void Solver::sum_draw(GraphModule& graphModule)
     glUniform1i(glGetUniformLocation(dataProcessor.sum.prog, "voronoi"), 0);
 
     glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, dataProcessor.voronoi.img);
+    glBindTexture(GL_TEXTURE_2D, graphModule.textures.source_texture.id);
     glUniform1i(glGetUniformLocation(dataProcessor.sum.prog, "img"), 1);
 
     glUniform1i(glGetUniformLocation(dataProcessor.sum.prog, "dark_background"), graphModule.dark_background ? 1 : 0);

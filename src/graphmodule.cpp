@@ -641,7 +641,7 @@ void GraphModule::setup_texture_Source(std::string filename) {
         textures.source_color_texture.id = 0;
     }
 
-    stbi_set_flip_vertically_on_load(true);
+   // stbi_set_flip_vertically_on_load(true);
     int widths, heights, nrChannels;
     img =(char*) stbi_load(filename.c_str(), &textures.source_texture.width, &textures.source_texture.height, &nrChannels, 1);
 
