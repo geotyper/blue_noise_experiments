@@ -75,7 +75,11 @@ std::vector<glm::vec3> tile_grid(const std::vector<WangTile>& tiles,
                                  int grid_h, 
                                  bool merged, 
                                  std::vector<SeamLine>& out_grid_seams,
-                                 const std::vector<Point>& base_tile_unmerged);
+                                 const std::vector<Point>& base_tile_unmerged,
+                                 const unsigned char* img_data,
+                                 int img_w,
+                                 int img_h,
+                                 bool dark_background);
 
 } // namespace DistributedNoise
 

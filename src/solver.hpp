@@ -110,6 +110,10 @@ public:
    GLuint dist_points_vbo = 0;
    GLsizei dist_points_count = 0;
 
+   // Two-pass stippling VBO/VAO
+   GLuint stipples_two_pass_vao = 0;
+   GLuint stipples_two_pass_vbo = 0;
+
    GLuint dist_grid_vao = 0;
    GLuint dist_grid_vbo = 0;
    GLsizei dist_grid_vertices = 0;
@@ -129,7 +133,7 @@ public:
    bool current_show_seams = false;
 
    void precompute_distributed_noise(float r_base, float r_edge);
-   void update_distributed_noise(int grid_size, int tiling_mode, bool show_single_tile, bool show_seams);
+   void update_distributed_noise(GraphModule &graphModule, int grid_size, int tiling_mode, bool show_single_tile, bool show_seams);
    void distributed_draw(GraphModule &graphModule);
    void cleanup_distributed();
 };

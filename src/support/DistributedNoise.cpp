@@ -460,7 +460,11 @@ std::vector<glm::vec3> tile_grid(const std::vector<WangTile>& tiles,
                                  int grid_h, 
                                  bool merged, 
                                  std::vector<SeamLine>& out_grid_seams,
-                                 const std::vector<Point>& base_tile_unmerged) {
+                                 const std::vector<Point>& base_tile_unmerged,
+                                 const unsigned char* img_data,
+                                 int img_w,
+                                 int img_h,
+                                 bool dark_background) {
     std::vector<glm::vec3> total_points;
     out_grid_seams.clear();
 
@@ -495,7 +499,21 @@ std::vector<glm::vec3> tile_grid(const std::vector<WangTile>& tiles,
 
             if (merged) {
                 const auto& tile = tiles[tile_idx];
-                for (const auto& p : tile.points) {
+                size_t S = tile.points.size();
+                for (size_t idx = 0; idx < S; ++idx) {
+                    const auto& p = tile.points[idx];
+                    
+                    float px = (p.x + x) / grid_w;
+                    float py = (p.y + y) / grid_h;
+                    
+                    if (img_data) {
+                        int img_x = std::clamp((int)(px * (img_w - 1)), 0, img_w - 1);
+                        int img_y = std::clamp((int)(py * (img_h - 1)), 0, img_h - 1);
+                        float intensity = img_data[img_y * img_w + img_x] / 255.0f;
+                        float D = dark_background ? intensity : (1.0f - intensity);
+                        float rank = (float)idx / S;
+                        if (rank >= D) continue;
+                    }
                     total_points.push_back(glm::vec3(p.x + x, p.y + y, 0.0f));
                 }
 
@@ -510,7 +528,21 @@ std::vector<glm::vec3> tile_grid(const std::vector<WangTile>& tiles,
                 }
             } else {
                 // Unmerged: just put the base tile points
-                for (const auto& p : base_tile_unmerged) {
+                size_t S = base_tile_unmerged.size();
+                for (size_t idx = 0; idx < S; ++idx) {
+                    const auto& p = base_tile_unmerged[idx];
+                    
+                    float px = (p.x + x) / grid_w;
+                    float py = (p.y + y) / grid_h;
+                    
+                    if (img_data) {
+                        int img_x = std::clamp((int)(px * (img_w - 1)), 0, img_w - 1);
+                        int img_y = std::clamp((int)(py * (img_h - 1)), 0, img_h - 1);
+                        float intensity = img_data[img_y * img_w + img_x] / 255.0f;
+                        float D = dark_background ? intensity : (1.0f - intensity);
+                        float rank = (float)idx / S;
+                        if (rank >= D) continue;
+                    }
                     total_points.push_back(glm::vec3(p.x + x, p.y + y, 0.0f));
                 }
             }

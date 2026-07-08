@@ -110,7 +110,8 @@ bool MainLoop::RunLoop()
             
             if (graphModule.distributed_precomputed)
             {
-                solverNoise.update_distributed_noise(graphModule.distributed_grid_size, 
+                solverNoise.update_distributed_noise(graphModule,
+                                                     graphModule.distributed_grid_size, 
                                                      graphModule.distributed_tiling_mode, 
                                                      graphModule.distributed_show_single_tile, 
                                                      graphModule.distributed_show_seams);

@@ -227,6 +227,13 @@ public:
     float distributed_r_base = 0.035f;
     float distributed_r_edge = 0.035f;
     bool distributed_trigger_precompute = false;
+
+    // Stipple Sorting & Two-Pass Rendering Parameters
+    bool stipple_sort_by_size = false;
+    bool stipple_two_passes = false;
+    float stipple_split_threshold = 0.5f;
+    float stipple_scale_large = 1.2f;
+    float stipple_scale_small = 0.8f;
 };
 
 #endif // GRAPHMODULE_HPP

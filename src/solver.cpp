@@ -651,9 +651,6 @@ void Solver::stipples_draw(GraphModule& graphModule)
 
     glUseProgram(dataProcessor.stipples.prog);
 
-    glUniform2f(glGetUniformLocation(dataProcessor.stipples.prog, "radius"),
-                graphModule.stipple_radius * sx, graphModule.stipple_radius * sy);
-
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, graphModule.textures.source_color_texture.id);
     glUniform1i(glGetUniformLocation(dataProcessor.stipples.prog, "color_img"), 0);
@@ -667,17 +664,100 @@ void Solver::stipples_draw(GraphModule& graphModule)
                      &graphModule.color_palette[0].x);
     }
 
-    glBindVertexArray(dataProcessor.stipples.vao);
-    glDrawArraysInstanced(GL_TRIANGLE_FAN, 0, resolution+2, samples);
+    if (graphModule.stipple_two_passes) {
+        // Read points
+        std::vector<glm::vec3> pts(samples);
+        glBindBuffer(GL_ARRAY_BUFFER, dataProcessor.voronoi.pts);
+        glGetBufferSubData(GL_ARRAY_BUFFER, 0, samples * sizeof(glm::vec3), pts.data());
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+
+        // Partition
+        std::vector<glm::vec3> pts_large;
+        std::vector<glm::vec3> pts_small;
+        for (const auto& p : pts) {
+            if (p.z > graphModule.stipple_split_threshold) {
+                pts_large.push_back(p);
+            } else {
+                pts_small.push_back(p);
+            }
+        }
+
+        // Initialize two pass buffers if needed
+        if (!stipples_two_pass_vbo) {
+            glGenBuffers(1, &stipples_two_pass_vbo);
+        }
+        if (!stipples_two_pass_vao) {
+            glGenVertexArrays(1, &stipples_two_pass_vao);
+            glBindVertexArray(stipples_two_pass_vao);
+
+            int circleResolution = resolution;
+            size_t bytes = (2 + circleResolution) * 2 * sizeof(float);
+            float* buf = (float*)malloc(bytes);
+            buf[0] = 0.0f;
+            buf[1] = 0.0f;
+            for (int i = 0; i <= circleResolution; ++i) {
+                float angle = 2.0f * M_PI * i / circleResolution;
+                buf[i * 2 + 0] = cos(angle);
+                buf[i * 2 + 1] = sin(angle);
+            }
+
+            GLuint vbo;
+            glGenBuffers(1, &vbo);
+            glBindBuffer(GL_ARRAY_BUFFER, vbo);
+            glBufferData(GL_ARRAY_BUFFER, bytes, buf, GL_STATIC_DRAW);
+            glEnableVertexAttribArray(0);
+            glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, 0);
+            free(buf);
+
+            glBindBuffer(GL_ARRAY_BUFFER, stipples_two_pass_vbo);
+            glEnableVertexAttribArray(1);
+            glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(glm::vec3), 0);
+            glVertexAttribDivisor(1, 1);
+            glBindVertexArray(0);
+        }
+
+        // Pass 1: Large points
+        if (!pts_large.empty()) {
+            glBindBuffer(GL_ARRAY_BUFFER, stipples_two_pass_vbo);
+            glBufferData(GL_ARRAY_BUFFER, pts_large.size() * sizeof(glm::vec3), pts_large.data(), GL_DYNAMIC_DRAW);
+            glBindBuffer(GL_ARRAY_BUFFER, 0);
+
+            glUniform2f(glGetUniformLocation(dataProcessor.stipples.prog, "radius"),
+                        graphModule.stipple_radius * sx * graphModule.stipple_scale_large,
+                        graphModule.stipple_radius * sy * graphModule.stipple_scale_large);
+
+            glBindVertexArray(stipples_two_pass_vao);
+            glDrawArraysInstanced(GL_TRIANGLE_FAN, 0, resolution + 2, pts_large.size());
+        }
+
+        // Pass 2: Small points on top
+        if (!pts_small.empty()) {
+            glBindBuffer(GL_ARRAY_BUFFER, stipples_two_pass_vbo);
+            glBufferData(GL_ARRAY_BUFFER, pts_small.size() * sizeof(glm::vec3), pts_small.data(), GL_DYNAMIC_DRAW);
+            glBindBuffer(GL_ARRAY_BUFFER, 0);
+
+            glUniform2f(glGetUniformLocation(dataProcessor.stipples.prog, "radius"),
+                        graphModule.stipple_radius * sx * graphModule.stipple_scale_small,
+                        graphModule.stipple_radius * sy * graphModule.stipple_scale_small);
+
+            glBindVertexArray(stipples_two_pass_vao);
+            glDrawArraysInstanced(GL_TRIANGLE_FAN, 0, resolution + 2, pts_small.size());
+        }
+
+    } else {
+        // Single pass standard draw
+        glUniform2f(glGetUniformLocation(dataProcessor.stipples.prog, "radius"),
+                    graphModule.stipple_radius * sx, graphModule.stipple_radius * sy);
+
+        glBindVertexArray(dataProcessor.stipples.vao);
+        glDrawArraysInstanced(GL_TRIANGLE_FAN, 0, resolution + 2, samples);
+    }
 
     CHECKGLERROR();
 
     // now bind back to default framebuffer and draw a quad plane with the attached framebuffer color texture
      glBindFramebuffer(GL_FRAMEBUFFER, 0);
      glDisable(GL_DEPTH_TEST); // disable depth test so screen-space quad isn't discarded due to depth test.
-     //clear all relevant buffers
-    // glClearColor(1.0f, 1.0f, 1.0f, 1.0f); // set clear color to white (not really necessary actually, since we won't be able to see behind the quad anyways)
-    // glClear(GL_COLOR_BUFFER_BIT);
 
 
      teardown(viewport);
@@ -826,6 +906,14 @@ void Solver::cleanup_distributed() {
         glDeleteBuffers(1, &dist_seams_vbo);
         dist_seams_vbo = 0;
     }
+    if (stipples_two_pass_vao) {
+        glDeleteVertexArrays(1, &stipples_two_pass_vao);
+        stipples_two_pass_vao = 0;
+    }
+    if (stipples_two_pass_vbo) {
+        glDeleteBuffers(1, &stipples_two_pass_vbo);
+        stipples_two_pass_vbo = 0;
+    }
     current_grid_size = 0;
     current_tiling_mode = -1;
     current_show_single_tile = false;
@@ -842,7 +930,7 @@ void Solver::precompute_distributed_noise(float r_base, float r_edge) {
     wang_tiles = DistributedNoise::precompute_wang_tiles(r_base, r_edge);
 }
 
-void Solver::update_distributed_noise(int grid_size, int tiling_mode, bool show_single_tile, bool show_seams) {
+void Solver::update_distributed_noise(GraphModule& graphModule, int grid_size, int tiling_mode, bool show_single_tile, bool show_seams) {
     if (wang_tiles.empty()) return;
 
     if (grid_size == current_grid_size && 
@@ -863,7 +951,13 @@ void Solver::update_distributed_noise(int grid_size, int tiling_mode, bool show_
     bool merged = (tiling_mode == 1);
 
     // 1. Grid Points Generation
-    distributed_points = DistributedNoise::tile_grid(wang_tiles, w, h, merged, grid_seams, base_tile_unmerged);
+    distributed_points = DistributedNoise::tile_grid(
+        wang_tiles, w, h, merged, grid_seams, base_tile_unmerged,
+        (const unsigned char*)graphModule.img,
+        graphModule.textures.source_texture.width,
+        graphModule.textures.source_texture.height,
+        graphModule.dark_background
+    );
     dist_points_count = distributed_points.size();
 
     std::vector<glm::vec3> normalized_pts;

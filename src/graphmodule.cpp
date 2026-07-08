@@ -243,6 +243,14 @@ void GraphModule::GuiRender(GLuint* tex_index)
 
             ImGui::SliderFloat("Max Radius", &stipple_radius, 0.0005f, 0.05f, "%.4f");
 
+            ImGui::Checkbox("Sort Stipples (Small on Top)", &stipple_sort_by_size);
+            ImGui::Checkbox("Enable Two-Pass Rendering", &stipple_two_passes);
+            if (stipple_two_passes) {
+                ImGui::SliderFloat("Split Size Threshold", &stipple_split_threshold, 0.05f, 1.95f, "%.2f");
+                ImGui::SliderFloat("Scale Pass 1 (Large)", &stipple_scale_large, 0.1f, 3.0f, "%.2f");
+                ImGui::SliderFloat("Scale Pass 2 (Small)", &stipple_scale_small, 0.1f, 3.0f, "%.2f");
+            }
+
             if(ImGui::Button("Next Step"))
                     nextStep=true;
 
