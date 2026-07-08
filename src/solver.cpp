@@ -938,6 +938,13 @@ void Solver::update_distributed_noise(GraphModule& graphModule, int grid_size, i
         show_single_tile == current_show_single_tile && 
         show_seams == current_show_seams &&
         graphModule.distributed_density_scale == current_density_scale &&
+        graphModule.distributed_local_repulsion == current_local_repulsion &&
+        graphModule.distributed_repulsion_radius == current_repulsion_radius &&
+        graphModule.distributed_repulsion_force == current_repulsion_force &&
+        graphModule.distributed_repulsion_iterations == current_repulsion_iterations &&
+        graphModule.distributed_trace_seams_with_points == current_trace_seams_with_points &&
+        graphModule.distributed_seam_point_size == current_seam_point_size &&
+        graphModule.distributed_seam_point_spacing == current_seam_point_spacing &&
         dist_points_vao != 0) {
         return; // nothing changed
     }
@@ -947,6 +954,13 @@ void Solver::update_distributed_noise(GraphModule& graphModule, int grid_size, i
     current_show_single_tile = show_single_tile;
     current_show_seams = show_seams;
     current_density_scale = graphModule.distributed_density_scale;
+    current_local_repulsion = graphModule.distributed_local_repulsion;
+    current_repulsion_radius = graphModule.distributed_repulsion_radius;
+    current_repulsion_force = graphModule.distributed_repulsion_force;
+    current_repulsion_iterations = graphModule.distributed_repulsion_iterations;
+    current_trace_seams_with_points = graphModule.distributed_trace_seams_with_points;
+    current_seam_point_size = graphModule.distributed_seam_point_size;
+    current_seam_point_spacing = graphModule.distributed_seam_point_spacing;
 
     int w = show_single_tile ? 1 : grid_size;
     int h = show_single_tile ? 1 : grid_size;
@@ -965,7 +979,53 @@ void Solver::update_distributed_noise(GraphModule& graphModule, int grid_size, i
 
     std::vector<glm::vec3> normalized_pts;
     for (const auto& p : distributed_points) {
-        normalized_pts.push_back(glm::vec3(p.x / w, p.y / h, 1.0f));
+        normalized_pts.push_back(glm::vec3(p.x / w, p.y / h, p.z));
+    }
+
+    // 2. CPU Local Repulsion
+    if (graphModule.distributed_local_repulsion && !normalized_pts.empty()) {
+        float r_rep = graphModule.distributed_repulsion_radius;
+        float force_mag = graphModule.distributed_repulsion_force;
+        for (int iter = 0; iter < graphModule.distributed_repulsion_iterations; ++iter) {
+            std::vector<glm::vec3> next_pts = normalized_pts;
+            float cell = r_rep;
+            int gw = std::max(1, (int)(1.0f / cell));
+            int gh = std::max(1, (int)(1.0f / cell));
+            std::vector<std::vector<std::vector<int>>> grid(gw, std::vector<std::vector<int>>(gh));
+            for (size_t i = 0; i < normalized_pts.size(); ++i) {
+                int gx = std::clamp((int)(normalized_pts[i].x / cell), 0, gw - 1);
+                int gy = std::clamp((int)(normalized_pts[i].y / cell), 0, gh - 1);
+                grid[gx][gy].push_back(i);
+            }
+            
+            for (size_t i = 0; i < normalized_pts.size(); ++i) {
+                glm::vec3 pi = normalized_pts[i];
+                int gx = std::clamp((int)(pi.x / cell), 0, gw - 1);
+                int gy = std::clamp((int)(pi.y / cell), 0, gh - 1);
+                
+                glm::vec3 force(0.0f);
+                for (int dx = -1; dx <= 1; ++dx) {
+                    for (int dy = -1; dy <= 1; ++dy) {
+                        int nx = gx + dx;
+                        int ny = gy + dy;
+                        if (nx >= 0 && nx < gw && ny >= 0 && ny < gh) {
+                            for (int idx : grid[nx][ny]) {
+                                if (idx == (int)i) continue;
+                                glm::vec3 pj = normalized_pts[idx];
+                                float d = glm::distance(glm::vec2(pi.x, pi.y), glm::vec2(pj.x, pj.y));
+                                if (d < r_rep && d > 1e-6f) {
+                                    float push = (1.0f - d / r_rep) * force_mag;
+                                    force += glm::normalize(glm::vec3(pi.x - pj.x, pi.y - pj.y, 0.0f)) * push;
+                                }
+                            }
+                        }
+                    }
+                }
+                next_pts[i].x = std::clamp(pi.x + force.x * 0.05f, 0.0f, 1.0f);
+                next_pts[i].y = std::clamp(pi.y + force.y * 0.05f, 0.0f, 1.0f);
+            }
+            normalized_pts = next_pts;
+        }
     }
 
     // Upload to main Voronoi points buffer
@@ -1082,6 +1142,7 @@ void Solver::distributed_draw(GraphModule& graphModule) {
     // Scale stipple radius down based on grid size to prevent overlap
     float original_radius = graphModule.stipple_radius;
     int w = current_show_single_tile ? 1 : current_grid_size;
+    int h = current_show_single_tile ? 1 : current_grid_size;
     graphModule.stipple_radius = original_radius / w;
 
     voronoi_draw(graphModule);
@@ -1114,11 +1175,52 @@ void Solver::distributed_draw(GraphModule& graphModule) {
     glDrawArrays(GL_LINES, 0, dist_grid_vertices);
 
     // 3. Draw Seams
-    if (current_show_seams && dist_seams_vertices > 0) {
-        glLineWidth(3.0f);
-        glUniform4f(glGetUniformLocation(graphModule.pgm_.basic, "uColor"), 0.9f, 0.1f, 0.1f, 1.0f);
-        glBindVertexArray(dist_seams_vao);
-        glDrawArrays(GL_LINES, 0, dist_seams_vertices);
+    if (current_show_seams) {
+        if (graphModule.distributed_trace_seams_with_points) {
+            // Generate seam points by interpolating
+            std::vector<glm::vec2> seam_pts;
+            float step = graphModule.distributed_seam_point_spacing;
+            for (const auto& seam : grid_seams) {
+                if (seam.vertices.size() >= 2) {
+                    for (size_t i = 0; i < seam.vertices.size() - 1; ++i) {
+                        glm::vec2 A(seam.vertices[i].x / w, seam.vertices[i].y / h);
+                        glm::vec2 B(seam.vertices[i+1].x / w, seam.vertices[i+1].y / h);
+                        float dist = glm::distance(A, B);
+                        int num_steps = std::max(1, (int)(dist / step));
+                        for (int s = 0; s <= num_steps; ++s) {
+                            float t = (float)s / num_steps;
+                            seam_pts.push_back(glm::mix(A, B, t));
+                        }
+                    }
+                }
+            }
+
+            glUseProgram(graphModule.pgm_.basic);
+            glUniform4f(glGetUniformLocation(graphModule.pgm_.basic, "uColor"), 0.9f, 0.1f, 0.1f, 1.0f);
+            glUniform1f(glGetUniformLocation(graphModule.pgm_.basic, "uScaleFactor"), graphModule.distributed_seam_point_size);
+            GLint mvp_loc = glGetUniformLocation(graphModule.pgm_.basic, "uMVP");
+
+            glBindVertexArray(dataProcessor.stipples.vao);
+            glDisableVertexAttribArray(1);
+
+            for (const auto& pt : seam_pts) {
+                glm::mat4 model = glm::translate(glm::mat4(1.0f), glm::vec3(pt.x, pt.y, 0.0f));
+                glm::mat4 mvp = orthoMVP * model;
+                glUniformMatrix4fv(mvp_loc, 1, GL_FALSE, &mvp[0][0]);
+                glDrawArrays(GL_TRIANGLE_FAN, 0, resolution + 2);
+            }
+
+            glEnableVertexAttribArray(1); // restore
+            glBindVertexArray(0);
+        } else if (dist_seams_vertices > 0) {
+            glUseProgram(graphModule.pgm_.basic);
+            glUniformMatrix4fv(glGetUniformLocation(graphModule.pgm_.basic, "uMVP"), 1, GL_FALSE, &orthoMVP[0][0]);
+            glUniform1f(glGetUniformLocation(graphModule.pgm_.basic, "uScaleFactor"), 1.0f);
+            glLineWidth(3.0f);
+            glUniform4f(glGetUniformLocation(graphModule.pgm_.basic, "uColor"), 0.9f, 0.1f, 0.1f, 1.0f);
+            glBindVertexArray(dist_seams_vao);
+            glDrawArrays(GL_LINES, 0, dist_seams_vertices);
+        }
     }
 
     glBindFramebuffer(GL_FRAMEBUFFER, 0);

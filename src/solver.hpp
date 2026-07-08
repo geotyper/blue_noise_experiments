@@ -8,6 +8,7 @@
 #include "support/shaderutils.hpp"
 #include "graphmodule.hpp"
 #include "support/DistributedNoise.hpp"
+#include <glm/gtc/matrix_transform.hpp>
 
 class Solver
 {
@@ -132,6 +133,13 @@ public:
    bool current_show_single_tile = false;
    bool current_show_seams = false;
    float current_density_scale = 0.0f;
+   bool current_local_repulsion = false;
+   float current_repulsion_radius = 0.0f;
+   float current_repulsion_force = 0.0f;
+   int current_repulsion_iterations = 0;
+   bool current_trace_seams_with_points = false;
+   float current_seam_point_size = 0.0f;
+   float current_seam_point_spacing = 0.0f;
 
    void precompute_distributed_noise(float r_base, float r_edge);
    void update_distributed_noise(GraphModule &graphModule, int grid_size, int tiling_mode, bool show_single_tile, bool show_seams);

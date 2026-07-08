@@ -229,6 +229,16 @@ public:
     bool distributed_trigger_precompute = false;
     float distributed_density_scale = 1.0f;
 
+    // Local Repulsion & Seam Tracing Options
+    bool distributed_local_repulsion = false;
+    float distributed_repulsion_radius = 0.015f;
+    float distributed_repulsion_force = 0.5f;
+    int distributed_repulsion_iterations = 5;
+
+    bool distributed_trace_seams_with_points = false;
+    float distributed_seam_point_size = 0.005f;
+    float distributed_seam_point_spacing = 0.01f;
+
     // Stipple Sorting & Two-Pass Rendering Parameters
     bool stipple_sort_by_size = false;
     bool stipple_two_passes = false;

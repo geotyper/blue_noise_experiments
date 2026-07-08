@@ -329,6 +329,21 @@ void GraphModule::GuiRender(GLuint* tex_index)
                     ImGui::SliderFloat("Density Scale", &distributed_density_scale, 0.1f, 3.0f, "%.2f");
                     ImGui::Checkbox("Show Seam Lines", &distributed_show_seams);
                     ImGui::Checkbox("Show Single Tile Seam Construction", &distributed_show_single_tile);
+                    
+                    ImGui::Separator();
+                    ImGui::Checkbox("Enable Local Repulsion", &distributed_local_repulsion);
+                    if (distributed_local_repulsion) {
+                        ImGui::SliderFloat("Repulsion Radius", &distributed_repulsion_radius, 0.005f, 0.05f, "%.4f");
+                        ImGui::SliderFloat("Repulsion Force", &distributed_repulsion_force, 0.1f, 2.0f, "%.2f");
+                        ImGui::SliderInt("Repulsion Iterations", &distributed_repulsion_iterations, 1, 20);
+                    }
+                    
+                    ImGui::Separator();
+                    ImGui::Checkbox("Trace Seams with Points", &distributed_trace_seams_with_points);
+                    if (distributed_trace_seams_with_points) {
+                        ImGui::SliderFloat("Seam Point Size", &distributed_seam_point_size, 0.001f, 0.03f, "%.4f");
+                        ImGui::SliderFloat("Seam Point Spacing", &distributed_seam_point_spacing, 0.002f, 0.05f, "%.4f");
+                    }
                 } else {
                     ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.5f, 1.0f), "Please precompute Wang Tiles first.");
                 }
