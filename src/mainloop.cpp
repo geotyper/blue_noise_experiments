@@ -115,6 +115,22 @@ bool MainLoop::RunLoop()
                                                      graphModule.distributed_tiling_mode, 
                                                      graphModule.distributed_show_single_tile, 
                                                      graphModule.distributed_show_seams);
+
+                if (graphModule.runSimulation || graphModule.nextStep)
+                {
+                    Step(deltatime_, interTick);
+                    graphModule.nextStep = false;
+
+                    solverNoise.voronoi_draw(graphModule);
+                    solverNoise.sum_draw(graphModule);
+                    solverNoise.feedback_draw(graphModule);
+
+                    solverNoise.draw_quad(graphModule);
+                    solverNoise.stipples_draw(graphModule);
+
+                    interTick++;
+                }
+                
                 solverNoise.distributed_draw(graphModule);
             }
         }

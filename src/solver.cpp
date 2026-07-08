@@ -572,11 +572,86 @@ void Solver::feedback_draw(GraphModule& graphModule)
     glDisable(GL_RASTERIZER_DISCARD);
 
     // Copy new positions back to primary buffer
-    glBindBuffer(GL_COPY_READ_BUFFER, dataProcessor.voronoi.pts_back);
-    glBindBuffer(GL_COPY_WRITE_BUFFER, dataProcessor.voronoi.pts);
-    glCopyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, 0, 0, samples * 3 * sizeof(float));
-    glBindBuffer(GL_COPY_READ_BUFFER, 0);
-    glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
+    if (graphModule.show_distributed_noise) {
+        // Read old points (from pts)
+        std::vector<glm::vec3> old_pts(samples);
+        glBindBuffer(GL_ARRAY_BUFFER, dataProcessor.voronoi.pts);
+        glGetBufferSubData(GL_ARRAY_BUFFER, 0, samples * sizeof(glm::vec3), old_pts.data());
+
+        // Read new points (from pts_back)
+        std::vector<glm::vec3> new_pts(samples);
+        glBindBuffer(GL_ARRAY_BUFFER, dataProcessor.voronoi.pts_back);
+        glGetBufferSubData(GL_ARRAY_BUFFER, 0, samples * sizeof(glm::vec3), new_pts.data());
+
+        // Process points
+        for (int i = 0; i < samples; ++i) {
+            if (old_pts[i].z >= 1.5f) {
+                // Keep boundary points fixed!
+                new_pts[i] = old_pts[i];
+            } else {
+                // Update with relaxed position from GPU, preserving original z rank!
+                float original_z = old_pts[i].z;
+                new_pts[i].z = original_z;
+            }
+        }
+
+        // Apply 1 iteration of local repulsion if enabled
+        if (graphModule.distributed_local_repulsion) {
+            std::vector<glm::vec3> relaxed_pts = new_pts;
+            float r_rep = graphModule.distributed_repulsion_radius;
+            float force_mag = graphModule.distributed_repulsion_force;
+            float cell = r_rep;
+            int gw = std::max(1, (int)(1.0f / cell));
+            int gh = std::max(1, (int)(1.0f / cell));
+            std::vector<std::vector<std::vector<int>>> grid(gw, std::vector<std::vector<int>>(gh));
+            for (int i = 0; i < samples; ++i) {
+                int gx = std::clamp((int)(new_pts[i].x / cell), 0, gw - 1);
+                int gy = std::clamp((int)(new_pts[i].y / cell), 0, gh - 1);
+                grid[gx][gy].push_back(i);
+            }
+            
+            for (int i = 0; i < samples; ++i) {
+                if (new_pts[i].z >= 1.5f) continue; // do not move fixed boundary points
+                
+                glm::vec3 pi = new_pts[i];
+                int gx = std::clamp((int)(pi.x / cell), 0, gw - 1);
+                int gy = std::clamp((int)(pi.y / cell), 0, gh - 1);
+                
+                glm::vec3 force(0.0f);
+                for (int dx = -1; dx <= 1; ++dx) {
+                    for (int dy = -1; dy <= 1; ++dy) {
+                        int nx = gx + dx;
+                        int ny = gy + dy;
+                        if (nx >= 0 && nx < gw && ny >= 0 && ny < gh) {
+                            for (int idx : grid[nx][ny]) {
+                                if (idx == i) continue;
+                                glm::vec3 pj = new_pts[idx];
+                                float d = glm::distance(glm::vec2(pi.x, pi.y), glm::vec2(pj.x, pj.y));
+                                if (d < r_rep && d > 1e-6f) {
+                                    float push = (1.0f - d / r_rep) * force_mag;
+                                    force += glm::normalize(glm::vec3(pi.x - pj.x, pi.y - pj.y, 0.0f)) * push;
+                                }
+                            }
+                        }
+                    }
+                }
+                relaxed_pts[i].x = std::clamp(pi.x + force.x * 0.05f, 0.0f, 1.0f);
+                relaxed_pts[i].y = std::clamp(pi.y + force.y * 0.05f, 0.0f, 1.0f);
+            }
+            new_pts = relaxed_pts;
+        }
+
+        // Upload final positions back to pts VBO
+        glBindBuffer(GL_ARRAY_BUFFER, dataProcessor.voronoi.pts);
+        glBufferSubData(GL_ARRAY_BUFFER, 0, samples * sizeof(glm::vec3), new_pts.data());
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+    } else {
+        glBindBuffer(GL_COPY_READ_BUFFER, dataProcessor.voronoi.pts_back);
+        glBindBuffer(GL_COPY_WRITE_BUFFER, dataProcessor.voronoi.pts);
+        glCopyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, 0, 0, samples * 3 * sizeof(float));
+        glBindBuffer(GL_COPY_READ_BUFFER, 0);
+        glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
+    }
 
     teardown(NULL);
     CHECKGLERROR();
