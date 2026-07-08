@@ -120,6 +120,10 @@ bool MainLoop::RunLoop()
         }
         else
         {
+            if (solverNoise.samples != graphModule.samples) {
+                configureVoronoi();
+            }
+
             if(graphModule.runSimulation || graphModule.nextStep)
             {
                 Step(deltatime_, interTick);

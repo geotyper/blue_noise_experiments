@@ -227,6 +227,7 @@ public:
     float distributed_r_base = 0.035f;
     float distributed_r_edge = 0.035f;
     bool distributed_trigger_precompute = false;
+    float distributed_density_scale = 1.0f;
 
     // Stipple Sorting & Two-Pass Rendering Parameters
     bool stipple_sort_by_size = false;

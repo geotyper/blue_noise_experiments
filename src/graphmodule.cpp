@@ -326,6 +326,7 @@ void GraphModule::GuiRender(GLuint* tex_index)
                     ImGui::RadioButton("Merged (Seamless)", &distributed_tiling_mode, 1);
                     
                     ImGui::SliderInt("Grid Size", &distributed_grid_size, 1, 5);
+                    ImGui::SliderFloat("Density Scale", &distributed_density_scale, 0.1f, 3.0f, "%.2f");
                     ImGui::Checkbox("Show Seam Lines", &distributed_show_seams);
                     ImGui::Checkbox("Show Single Tile Seam Construction", &distributed_show_single_tile);
                 } else {

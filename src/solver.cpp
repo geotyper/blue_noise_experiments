@@ -937,6 +937,7 @@ void Solver::update_distributed_noise(GraphModule& graphModule, int grid_size, i
         tiling_mode == current_tiling_mode && 
         show_single_tile == current_show_single_tile && 
         show_seams == current_show_seams &&
+        graphModule.distributed_density_scale == current_density_scale &&
         dist_points_vao != 0) {
         return; // nothing changed
     }
@@ -945,6 +946,7 @@ void Solver::update_distributed_noise(GraphModule& graphModule, int grid_size, i
     current_tiling_mode = tiling_mode;
     current_show_single_tile = show_single_tile;
     current_show_seams = show_seams;
+    current_density_scale = graphModule.distributed_density_scale;
 
     int w = show_single_tile ? 1 : grid_size;
     int h = show_single_tile ? 1 : grid_size;
@@ -956,7 +958,8 @@ void Solver::update_distributed_noise(GraphModule& graphModule, int grid_size, i
         (const unsigned char*)graphModule.img,
         graphModule.textures.source_texture.width,
         graphModule.textures.source_texture.height,
-        graphModule.dark_background
+        graphModule.dark_background,
+        graphModule.distributed_density_scale
     );
     dist_points_count = distributed_points.size();
 
@@ -964,6 +967,14 @@ void Solver::update_distributed_noise(GraphModule& graphModule, int grid_size, i
     for (const auto& p : distributed_points) {
         normalized_pts.push_back(glm::vec3(p.x / w, p.y / h, 1.0f));
     }
+
+    // Upload to main Voronoi points buffer
+    glBindBuffer(GL_ARRAY_BUFFER, dataProcessor.voronoi.pts);
+    glBufferData(GL_ARRAY_BUFFER, normalized_pts.size() * sizeof(glm::vec3), normalized_pts.data(), GL_DYNAMIC_DRAW);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+
+    // Update samples count
+    samples = normalized_pts.size();
 
     if (!dist_points_vbo) glGenBuffers(1, &dist_points_vbo);
     glBindBuffer(GL_ARRAY_BUFFER, dist_points_vbo);
@@ -1065,38 +1076,31 @@ void Solver::update_distributed_noise(GraphModule& graphModule, int grid_size, i
 void Solver::distributed_draw(GraphModule& graphModule) {
     if (dist_points_count == 0) return;
 
-    // Render to renderscreenStipples framebuffer
+    // 1. Run the main GPU Voronoi and Stipple rendering pipeline on the tiled points!
+    samples = dist_points_count;
+    
+    // Scale stipple radius down based on grid size to prevent overlap
+    float original_radius = graphModule.stipple_radius;
+    int w = current_show_single_tile ? 1 : current_grid_size;
+    graphModule.stipple_radius = original_radius / w;
+
+    voronoi_draw(graphModule);
+    sum_draw(graphModule);
+    draw_quad(graphModule);
+    stipples_draw(graphModule);
+
+    // Restore stipple radius
+    graphModule.stipple_radius = original_radius;
+
+    // 2. Draw Grid Lines on top of the stipples framebuffer!
     glBindFramebuffer(GL_FRAMEBUFFER, dataProcessor.renderscreenStipples.framebuffer);
     glEnable(GL_DEPTH_TEST);
     GLint viewport[4];
     glGetIntegerv(GL_VIEWPORT, viewport);
     glViewport(0, 0, width, height);
-    
-    // Clear screen to white (or light gray)
-    glClearColor(0.95f, 0.95f, 0.95f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-    // 1. Draw Stipples
-    glUseProgram(dataProcessor.stipples.prog);
-
-    // Scale stipple radius down based on grid size to prevent overlap
-    int w = current_show_single_tile ? 1 : current_grid_size;
-    float scale = 1.0f / w;
-    glUniform2f(glGetUniformLocation(dataProcessor.stipples.prog, "radius"),
-                graphModule.stipple_radius * sx * scale, graphModule.stipple_radius * sy * scale);
-
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, graphModule.textures.source_color_texture.id);
-    glUniform1i(glGetUniformLocation(dataProcessor.stipples.prog, "color_img"), 0);
-    glUniform1i(glGetUniformLocation(dataProcessor.stipples.prog, "use_color"), 0); // Force monochrome for noise layout visualization
-
-    glBindVertexArray(dist_points_vao);
-    glDrawArraysInstanced(GL_TRIANGLE_FAN, 0, resolution + 2, dist_points_count);
-
-    // 2. Draw Grid Lines
     glUseProgram(graphModule.pgm_.basic);
     // Construct ortho MVP to map [0,1]^2 to viewport space
-    // Scale by 2 and subtract 1
     glm::mat4 orthoMVP = glm::mat4(1.0f);
     orthoMVP[0][0] = 2.0f;
     orthoMVP[1][1] = 2.0f;

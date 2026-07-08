@@ -131,6 +131,7 @@ public:
    int current_tiling_mode = -1;
    bool current_show_single_tile = false;
    bool current_show_seams = false;
+   float current_density_scale = 0.0f;
 
    void precompute_distributed_noise(float r_base, float r_edge);
    void update_distributed_noise(GraphModule &graphModule, int grid_size, int tiling_mode, bool show_single_tile, bool show_seams);

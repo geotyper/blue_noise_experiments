@@ -51,7 +51,7 @@ std::vector<Point> poisson_disk_sample(float r, int max_attempts) {
     Point p0 = {dis(gen), dis(gen), 0};
     points.push_back(p0);
     active_list.push_back(p0);
-    grid[int(p0.x / cell_size)][int(p0.y / cell_size)] = 0;
+    grid[std::clamp(int(p0.x / cell_size), 0, grid_width - 1)][std::clamp(int(p0.y / cell_size), 0, grid_height - 1)] = 0;
 
     while (!active_list.empty()) {
         std::uniform_int_distribution<int> index_dis(0, active_list.size() - 1);
@@ -67,8 +67,8 @@ std::vector<Point> poisson_disk_sample(float r, int max_attempts) {
             Point new_p = {p.x + radius * std::cos(theta), p.y + radius * std::sin(theta), 0};
 
             if (new_p.x >= 0.0f && new_p.x <= 1.0f && new_p.y >= 0.0f && new_p.y <= 1.0f) {
-                int gx = int(new_p.x / cell_size);
-                int gy = int(new_p.y / cell_size);
+                int gx = std::clamp(int(new_p.x / cell_size), 0, grid_width - 1);
+                int gy = std::clamp(int(new_p.y / cell_size), 0, grid_height - 1);
 
                 bool too_close = false;
                 for (int dx = -2; dx <= 2; ++dx) {
@@ -193,7 +193,8 @@ struct DijkstraNode {
 
 std::vector<glm::vec2> find_seam_path(const std::vector<Point>& points, 
                                       const std::vector<Triangle>& triangles, 
-                                      int edge_dir) {
+                                      int edge_dir,
+                                      float r) {
     int M = triangles.size();
     int StartNode = M;
     int EndNode = M + 1;
@@ -253,6 +254,7 @@ std::vector<glm::vec2> find_seam_path(const std::vector<Point>& points,
 
     // Connect virtual Start and End nodes to boundaries based on edge direction
     // North=0, East=1, South=2, West=3
+    float edge_margin = r * 1.5f;
     for (int i = 0; i < M; ++i) {
         const auto& t = triangles[i];
         bool is_start = false;
@@ -263,17 +265,17 @@ std::vector<glm::vec2> find_seam_path(const std::vector<Point>& points,
         float cx = points[t.p3].x, cy = points[t.p3].y;
         
         if (edge_dir == 0) { // North (left to right, seam along top boundary y=1)
-            is_start = (ax < 0.05f || bx < 0.05f || cx < 0.05f);
-            is_end   = (ax > 0.95f || bx > 0.95f || cx > 0.95f);
+            is_start = (ax < edge_margin || bx < edge_margin || cx < edge_margin);
+            is_end   = (ax > 1.0f - edge_margin || bx > 1.0f - edge_margin || cx > 1.0f - edge_margin);
         } else if (edge_dir == 1) { // East (top to bottom, seam along right boundary x=1)
-            is_start = (ay > 0.95f || by > 0.95f || cy > 0.95f);
-            is_end   = (ay < 0.05f || by < 0.05f || cy < 0.05f);
+            is_start = (ay > 1.0f - edge_margin || by > 1.0f - edge_margin || cy > 1.0f - edge_margin);
+            is_end   = (ay < edge_margin || by < edge_margin || cy < edge_margin);
         } else if (edge_dir == 2) { // South (right to left, seam along bottom boundary y=0)
-            is_start = (ax > 0.95f || bx > 0.95f || cx > 0.95f);
-            is_end   = (ax < 0.05f || bx < 0.05f || cx < 0.05f);
+            is_start = (ax > 1.0f - edge_margin || bx > 1.0f - edge_margin || cx > 1.0f - edge_margin);
+            is_end   = (ax < edge_margin || bx < edge_margin || cx < edge_margin);
         } else if (edge_dir == 3) { // West (bottom to top, seam along left boundary x=0)
-            is_start = (ay < 0.05f || by < 0.05f || cy < 0.05f);
-            is_end   = (ay > 0.95f || by > 0.95f || cy > 0.95f);
+            is_start = (ay < edge_margin || by < edge_margin || cy < edge_margin);
+            is_end   = (ay > 1.0f - edge_margin || by > 1.0f - edge_margin || cy > 1.0f - edge_margin);
         }
 
         if (is_start) {
@@ -341,7 +343,8 @@ std::vector<glm::vec2> find_seam_path(const std::vector<Point>& points,
 std::vector<Point> merge_tile_boundary(const std::vector<Point>& T, 
                                        const std::vector<Point>& E, 
                                        int edge_dir,
-                                       SeamLine& out_seam) {
+                                       SeamLine& out_seam,
+                                       float r) {
     std::vector<Point> T_kept;
     std::vector<Point> E_kept;
     
@@ -370,7 +373,7 @@ std::vector<Point> merge_tile_boundary(const std::vector<Point>& T,
     std::vector<Triangle> triangles = delaunay_triangulate(P);
 
     // Find Dijkstra seam path
-    std::vector<glm::vec2> seam_path = find_seam_path(P, triangles, edge_dir);
+    std::vector<glm::vec2> seam_path = find_seam_path(P, triangles, edge_dir, r);
     out_seam.vertices = seam_path;
 
     // Create polygon to check which points to keep from E vs T
@@ -441,10 +444,10 @@ std::vector<WangTile> precompute_wang_tiles(float r_base, float r_edge) {
 
         std::vector<Point> P = T_set[i];
         
-        P = merge_tile_boundary(P, E_set[cN], 0, tiles[i].seams[0]); // North
-        P = merge_tile_boundary(P, E_set[cE], 1, tiles[i].seams[1]); // East
-        P = merge_tile_boundary(P, E_set[cS], 2, tiles[i].seams[2]); // South
-        P = merge_tile_boundary(P, E_set[cW], 3, tiles[i].seams[3]); // West
+        P = merge_tile_boundary(P, E_set[cN], 0, tiles[i].seams[0], r_edge); // North
+        P = merge_tile_boundary(P, E_set[cE], 1, tiles[i].seams[1], r_edge); // East
+        P = merge_tile_boundary(P, E_set[cS], 2, tiles[i].seams[2], r_edge); // South
+        P = merge_tile_boundary(P, E_set[cW], 3, tiles[i].seams[3], r_edge); // West
 
         // Convert final Point vector to glm::vec3 format for GPU rendering
         for (const auto& p : P) {
@@ -464,7 +467,8 @@ std::vector<glm::vec3> tile_grid(const std::vector<WangTile>& tiles,
                                  const unsigned char* img_data,
                                  int img_w,
                                  int img_h,
-                                 bool dark_background) {
+                                 bool dark_background,
+                                 float density_scale) {
     std::vector<glm::vec3> total_points;
     out_grid_seams.clear();
 
@@ -506,11 +510,12 @@ std::vector<glm::vec3> tile_grid(const std::vector<WangTile>& tiles,
                     float px = (p.x + x) / grid_w;
                     float py = (p.y + y) / grid_h;
                     
-                    if (img_data) {
+                    if (img_data && img_w > 0 && img_h > 0) {
                         int img_x = std::clamp((int)(px * (img_w - 1)), 0, img_w - 1);
                         int img_y = std::clamp((int)(py * (img_h - 1)), 0, img_h - 1);
                         float intensity = img_data[img_y * img_w + img_x] / 255.0f;
                         float D = dark_background ? intensity : (1.0f - intensity);
+                        D *= density_scale;
                         float rank = (float)idx / S;
                         if (rank >= D) continue;
                     }
@@ -535,11 +540,12 @@ std::vector<glm::vec3> tile_grid(const std::vector<WangTile>& tiles,
                     float px = (p.x + x) / grid_w;
                     float py = (p.y + y) / grid_h;
                     
-                    if (img_data) {
+                    if (img_data && img_w > 0 && img_h > 0) {
                         int img_x = std::clamp((int)(px * (img_w - 1)), 0, img_w - 1);
                         int img_y = std::clamp((int)(py * (img_h - 1)), 0, img_h - 1);
                         float intensity = img_data[img_y * img_w + img_x] / 255.0f;
                         float D = dark_background ? intensity : (1.0f - intensity);
+                        D *= density_scale;
                         float rank = (float)idx / S;
                         if (rank >= D) continue;
                     }

@@ -54,14 +54,16 @@ std::vector<Triangle> delaunay_triangulate(std::vector<Point>& points);
 // Returns list of triangle circumcenters forming the seam
 std::vector<glm::vec2> find_seam_path(const std::vector<Point>& points, 
                                       const std::vector<Triangle>& triangles, 
-                                      int edge_dir);
+                                      int edge_dir,
+                                      float r);
 
 // Merge base tile and edge tile along one direction
 // edge_dir: 0 = North, 1 = East, 2 = South, 3 = West
 std::vector<Point> merge_tile_boundary(const std::vector<Point>& T, 
                                        const std::vector<Point>& E, 
                                        int edge_dir,
-                                       SeamLine& out_seam);
+                                       SeamLine& out_seam,
+                                       float r);
 
 // Precomputes the 16 Wang tiles from base and edge distributions
 // edge_colors: 2 possible colors (0 and 1) for each edge
@@ -79,7 +81,8 @@ std::vector<glm::vec3> tile_grid(const std::vector<WangTile>& tiles,
                                  const unsigned char* img_data,
                                  int img_w,
                                  int img_h,
-                                 bool dark_background);
+                                 bool dark_background,
+                                 float density_scale);
 
 } // namespace DistributedNoise
 
