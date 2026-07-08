@@ -1060,7 +1060,8 @@ void Solver::update_distributed_noise(GraphModule& graphModule, int grid_size, i
 
     std::vector<glm::vec3> normalized_pts;
     for (const auto& p : distributed_points) {
-        normalized_pts.push_back(glm::vec3(p.x / w, p.y / h, p.z));
+        float gpu_z = (p.z >= 1.5f) ? 2.0f : 1.0f;
+        normalized_pts.push_back(glm::vec3(p.x / w, p.y / h, gpu_z));
     }
 
     // 2. CPU Local Repulsion
@@ -1226,17 +1227,11 @@ void Solver::distributed_draw(GraphModule& graphModule) {
     samples = dist_points_count;
     
     // Scale stipple radius down based on grid size to prevent overlap
-    float original_radius = graphModule.stipple_radius;
     int w = current_show_single_tile ? 1 : current_grid_size;
     int h = current_show_single_tile ? 1 : current_grid_size;
-    graphModule.stipple_radius = original_radius / w;
-
     voronoi_draw(graphModule);
     draw_quad(graphModule);
     stipples_draw(graphModule);
-
-    // Restore stipple radius
-    graphModule.stipple_radius = original_radius;
 
     // 2. Draw Grid Lines on top of the stipples framebuffer!
     glBindFramebuffer(GL_FRAMEBUFFER, dataProcessor.renderscreenStipples.framebuffer);
