@@ -23,7 +23,7 @@ void main()
     {
         ivec2 coord = ivec2(x, gl_FragCoord.y);
         vec4 t = texelFetch(voronoi, coord, 0);
-        int i = int(dividerF * (t.r + (t.g * divider) + (t.b * dividerSQ)));
+        int i = int(dividerF * (t.r + (t.g * divider) + (t.b * dividerSQ)) + 0.5);
 
         if (i == cell_index)
         {
