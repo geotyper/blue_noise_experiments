@@ -251,6 +251,14 @@ void GraphModule::GuiRender(GLuint* tex_index)
                 ImGui::SliderFloat("Scale Pass 2 (Small)", &stipple_scale_small, 0.1f, 3.0f, "%.2f");
             }
 
+            ImGui::Separator();
+            ImGui::Checkbox("GPU Local Repulsion", &gpu_local_repulsion);
+            if (gpu_local_repulsion) {
+                ImGui::SliderFloat("GPU Repulsion Radius", &gpu_repulsion_radius, 0.005f, 0.05f, "%.4f");
+                ImGui::SliderFloat("GPU Repulsion Force", &gpu_repulsion_force, 0.1f, 2.0f, "%.2f");
+                ImGui::SliderInt("GPU Repulsion Iterations", &gpu_repulsion_iterations, 1, 10);
+            }
+
             if(ImGui::Button("Next Step"))
                     nextStep=true;
 
@@ -633,7 +641,7 @@ void GraphModule::setup_texture_Source(std::string filename) {
         textures.source_color_texture.id = 0;
     }
 
-   // stbi_set_flip_vertically_on_load(true);
+    stbi_set_flip_vertically_on_load(true);
     int widths, heights, nrChannels;
     img =(char*) stbi_load(filename.c_str(), &textures.source_texture.width, &textures.source_texture.height, &nrChannels, 1);
 

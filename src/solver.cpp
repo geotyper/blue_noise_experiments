@@ -574,7 +574,10 @@ void Solver::feedback_draw(GraphModule& graphModule)
     glDisable(GL_RASTERIZER_DISCARD);
 
     // Copy new positions back to primary buffer
-    if (graphModule.show_distributed_noise) {
+    bool run_repulsion = (graphModule.show_distributed_noise && graphModule.distributed_local_repulsion) ||
+                         (!graphModule.show_distributed_noise && graphModule.gpu_local_repulsion);
+
+    if (graphModule.show_distributed_noise || run_repulsion) {
         // Read old points (from pts)
         std::vector<glm::vec3> old_pts(samples);
         glBindBuffer(GL_ARRAY_BUFFER, dataProcessor.voronoi.pts);
@@ -585,62 +588,70 @@ void Solver::feedback_draw(GraphModule& graphModule)
         glBindBuffer(GL_ARRAY_BUFFER, dataProcessor.voronoi.pts_back);
         glGetBufferSubData(GL_ARRAY_BUFFER, 0, samples * sizeof(glm::vec3), new_pts.data());
 
-        // Process points
+        // 1. Process boundary constraints for Distributed Noise
         for (int i = 0; i < samples; ++i) {
-            if (old_pts[i].z >= 1.5f) {
-                // Keep boundary points fixed!
-                new_pts[i] = old_pts[i];
+            if (graphModule.show_distributed_noise) {
+                if (old_pts[i].z >= 1.5f) {
+                    // Keep boundary points fixed!
+                    new_pts[i] = old_pts[i];
+                } else {
+                    // Update with relaxed position from GPU, preserving original z rank!
+                    float original_z = old_pts[i].z;
+                    new_pts[i].z = original_z;
+                }
             } else {
-                // Update with relaxed position from GPU, preserving original z rank!
-                float original_z = old_pts[i].z;
-                new_pts[i].z = original_z;
+                new_pts[i].z = old_pts[i].z;
             }
         }
 
-        // Apply 1 iteration of local repulsion if enabled
-        if (graphModule.distributed_local_repulsion) {
-            std::vector<glm::vec3> relaxed_pts = new_pts;
-            float r_rep = graphModule.distributed_repulsion_radius;
-            float force_mag = graphModule.distributed_repulsion_force;
-            float cell = r_rep;
-            int gw = std::max(1, (int)(1.0f / cell));
-            int gh = std::max(1, (int)(1.0f / cell));
-            std::vector<std::vector<std::vector<int>>> grid(gw, std::vector<std::vector<int>>(gh));
-            for (int i = 0; i < samples; ++i) {
-                int gx = std::clamp((int)(new_pts[i].x / cell), 0, gw - 1);
-                int gy = std::clamp((int)(new_pts[i].y / cell), 0, gh - 1);
-                grid[gx][gy].push_back(i);
-            }
-            
-            for (int i = 0; i < samples; ++i) {
-                if (new_pts[i].z >= 1.5f) continue; // do not move fixed boundary points
+        // 2. Apply Local Repulsion if enabled
+        if (run_repulsion) {
+            float r_rep = graphModule.show_distributed_noise ? graphModule.distributed_repulsion_radius : graphModule.gpu_repulsion_radius;
+            float force_mag = graphModule.show_distributed_noise ? graphModule.distributed_repulsion_force : graphModule.gpu_repulsion_force;
+            int iterations = graphModule.show_distributed_noise ? graphModule.distributed_repulsion_iterations : graphModule.gpu_repulsion_iterations;
+
+            for (int iter = 0; iter < iterations; ++iter) {
+                std::vector<glm::vec3> relaxed_pts = new_pts;
+                float cell = r_rep;
+                int gw = std::max(1, (int)(1.0f / cell));
+                int gh = std::max(1, (int)(1.0f / cell));
+                std::vector<std::vector<std::vector<int>>> grid(gw, std::vector<std::vector<int>>(gh));
+                for (int i = 0; i < samples; ++i) {
+                    int gx = std::clamp((int)(new_pts[i].x / cell), 0, gw - 1);
+                    int gy = std::clamp((int)(new_pts[i].y / cell), 0, gh - 1);
+                    grid[gx][gy].push_back(i);
+                }
                 
-                glm::vec3 pi = new_pts[i];
-                int gx = std::clamp((int)(pi.x / cell), 0, gw - 1);
-                int gy = std::clamp((int)(pi.y / cell), 0, gh - 1);
-                
-                glm::vec3 force(0.0f);
-                for (int dx = -1; dx <= 1; ++dx) {
-                    for (int dy = -1; dy <= 1; ++dy) {
-                        int nx = gx + dx;
-                        int ny = gy + dy;
-                        if (nx >= 0 && nx < gw && ny >= 0 && ny < gh) {
-                            for (int idx : grid[nx][ny]) {
-                                if (idx == i) continue;
-                                glm::vec3 pj = new_pts[idx];
-                                float d = glm::distance(glm::vec2(pi.x, pi.y), glm::vec2(pj.x, pj.y));
-                                if (d < r_rep && d > 1e-6f) {
-                                    float push = (1.0f - d / r_rep) * force_mag;
-                                    force += glm::normalize(glm::vec3(pi.x - pj.x, pi.y - pj.y, 0.0f)) * push;
+                for (int i = 0; i < samples; ++i) {
+                    if (graphModule.show_distributed_noise && new_pts[i].z >= 1.5f) continue; // do not move fixed boundary points
+                    
+                    glm::vec3 pi = new_pts[i];
+                    int gx = std::clamp((int)(pi.x / cell), 0, gw - 1);
+                    int gy = std::clamp((int)(pi.y / cell), 0, gh - 1);
+                    
+                    glm::vec3 force(0.0f);
+                    for (int dx = -1; dx <= 1; ++dx) {
+                        for (int dy = -1; dy <= 1; ++dy) {
+                            int nx = gx + dx;
+                            int ny = gy + dy;
+                            if (nx >= 0 && nx < gw && ny >= 0 && ny < gh) {
+                                for (int idx : grid[nx][ny]) {
+                                    if (idx == i) continue;
+                                    glm::vec3 pj = new_pts[idx];
+                                    float d = glm::distance(glm::vec2(pi.x, pi.y), glm::vec2(pj.x, pj.y));
+                                    if (d < r_rep && d > 1e-6f) {
+                                        float push = (1.0f - d / r_rep) * force_mag;
+                                        force += glm::normalize(glm::vec3(pi.x - pj.x, pi.y - pj.y, 0.0f)) * push;
+                                    }
                                 }
                             }
                         }
                     }
+                    relaxed_pts[i].x = std::clamp(pi.x + force.x * 0.05f, 0.0f, 1.0f);
+                    relaxed_pts[i].y = std::clamp(pi.y + force.y * 0.05f, 0.0f, 1.0f);
                 }
-                relaxed_pts[i].x = std::clamp(pi.x + force.x * 0.05f, 0.0f, 1.0f);
-                relaxed_pts[i].y = std::clamp(pi.y + force.y * 0.05f, 0.0f, 1.0f);
+                new_pts = relaxed_pts;
             }
-            new_pts = relaxed_pts;
         }
 
         // Upload final positions back to pts VBO

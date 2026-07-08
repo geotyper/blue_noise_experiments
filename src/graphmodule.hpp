@@ -245,6 +245,12 @@ public:
     float stipple_split_threshold = 0.5f;
     float stipple_scale_large = 1.2f;
     float stipple_scale_small = 0.8f;
+
+    // GPU Local Repulsion Parameters
+    bool gpu_local_repulsion = false;
+    float gpu_repulsion_radius = 0.015f;
+    float gpu_repulsion_force = 0.5f;
+    int gpu_repulsion_iterations = 1;
 };
 
 #endif // GRAPHMODULE_HPP
