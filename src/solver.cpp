@@ -1085,7 +1085,6 @@ void Solver::distributed_draw(GraphModule& graphModule) {
     graphModule.stipple_radius = original_radius / w;
 
     voronoi_draw(graphModule);
-    sum_draw(graphModule);
     draw_quad(graphModule);
     stipples_draw(graphModule);
 

@@ -199,14 +199,12 @@ std::vector<glm::vec2> find_seam_path(const std::vector<Point>& points,
     int StartNode = M;
     int EndNode = M + 1;
     
-    // Find d_max for T-E edges (different point IDs)
+    // Find d_max for Delaunay edges
     float d_max = 0.0f;
     for (const auto& t : triangles) {
         auto check_edge = [&](int p1, int p2) {
-            if (points[p1].id != points[p2].id) {
-                float d = dist(points[p1], points[p2]);
-                if (d > d_max) d_max = d;
-            }
+            float d = dist(points[p1], points[p2]);
+            if (d > d_max) d_max = d;
         };
         check_edge(t.p1, t.p2);
         check_edge(t.p2, t.p3);
@@ -239,16 +237,13 @@ std::vector<glm::vec2> find_seam_path(const std::vector<Point>& points,
         int p2 = pair.first.second;
         const auto& tris = pair.second;
         
-        // Transition only allowed if Delaunay edge connects a T point and an E point
-        if (points[p1].id != points[p2].id) {
-            float d = dist(points[p1], points[p2]);
-            // Penalty function: c = (1 - d/d_max)^10
-            float w = std::pow(1.0f - std::min(d / d_max, 1.0f), 10.0f);
-            
-            if (tris.size() == 2) {
-                adj[tris[0]].push_back({tris[1], w});
-                adj[tris[1]].push_back({tris[0], w});
-            }
+        float d = dist(points[p1], points[p2]);
+        // Penalty function: c = (1 - d/d_max)^10
+        float w = std::pow(1.0f - std::min(d / d_max, 1.0f), 10.0f);
+        
+        if (tris.size() == 2) {
+            adj[tris[0]].push_back({tris[1], w});
+            adj[tris[1]].push_back({tris[0], w});
         }
     }
 
@@ -316,10 +311,14 @@ std::vector<glm::vec2> find_seam_path(const std::vector<Point>& points,
 
     std::vector<glm::vec2> seam_vertices;
     if (min_dist[EndNode] < 1e8f) {
-        // Path found! Reconstruct
+        // Path found! Reconstruct using stable centroids of the triangles
         int curr = parent[EndNode];
         while (curr != StartNode && curr != -1) {
-            seam_vertices.push_back(triangles[curr].c);
+            const auto& t = triangles[curr];
+            glm::vec2 centroid = (glm::vec2(points[t.p1].x, points[t.p1].y) + 
+                                  glm::vec2(points[t.p2].x, points[t.p2].y) + 
+                                  glm::vec2(points[t.p3].x, points[t.p3].y)) / 3.0f;
+            seam_vertices.push_back(centroid);
             curr = parent[curr];
         }
         // reverse to make it go from Start to End
@@ -512,7 +511,7 @@ std::vector<glm::vec3> tile_grid(const std::vector<WangTile>& tiles,
                     
                     if (img_data && img_w > 0 && img_h > 0) {
                         int img_x = std::clamp((int)(px * (img_w - 1)), 0, img_w - 1);
-                        int img_y = std::clamp((int)(py * (img_h - 1)), 0, img_h - 1);
+                        int img_y = std::clamp((int)((1.0f - py) * (img_h - 1)), 0, img_h - 1);
                         float intensity = img_data[img_y * img_w + img_x] / 255.0f;
                         float D = dark_background ? intensity : (1.0f - intensity);
                         D *= density_scale;
@@ -542,7 +541,7 @@ std::vector<glm::vec3> tile_grid(const std::vector<WangTile>& tiles,
                     
                     if (img_data && img_w > 0 && img_h > 0) {
                         int img_x = std::clamp((int)(px * (img_w - 1)), 0, img_w - 1);
-                        int img_y = std::clamp((int)(py * (img_h - 1)), 0, img_h - 1);
+                        int img_y = std::clamp((int)((1.0f - py) * (img_h - 1)), 0, img_h - 1);
                         float intensity = img_data[img_y * img_w + img_x] / 255.0f;
                         float D = dark_background ? intensity : (1.0f - intensity);
                         D *= density_scale;
