@@ -1108,6 +1108,11 @@ void Solver::update_distributed_noise(GraphModule& graphModule, int grid_size, i
     glBufferData(GL_ARRAY_BUFFER, normalized_pts.size() * sizeof(glm::vec3), normalized_pts.data(), GL_DYNAMIC_DRAW);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
 
+    // Resize pts_back buffer to match
+    glBindBuffer(GL_ARRAY_BUFFER, dataProcessor.voronoi.pts_back);
+    glBufferData(GL_ARRAY_BUFFER, normalized_pts.size() * sizeof(glm::vec3), nullptr, GL_DYNAMIC_DRAW);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+
     // Update samples count
     samples = normalized_pts.size();
 
