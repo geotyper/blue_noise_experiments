@@ -149,6 +149,7 @@ void Solver::cleanup()
         glDeleteProgram(blit_program);
         blit_program = 0;
     }
+    cleanup_distributed();
 }
 
 
@@ -798,6 +799,235 @@ void Solver::draw_quad(GraphModule& graphModule)
 
     CHECKGLERROR();
 
+}
+
+void Solver::cleanup_distributed() {
+    if (dist_points_vao) {
+        glDeleteVertexArrays(1, &dist_points_vao);
+        dist_points_vao = 0;
+    }
+    if (dist_points_vbo) {
+        glDeleteBuffers(1, &dist_points_vbo);
+        dist_points_vbo = 0;
+    }
+    if (dist_grid_vao) {
+        glDeleteVertexArrays(1, &dist_grid_vao);
+        dist_grid_vao = 0;
+    }
+    if (dist_grid_vbo) {
+        glDeleteBuffers(1, &dist_grid_vbo);
+        dist_grid_vbo = 0;
+    }
+    if (dist_seams_vao) {
+        glDeleteVertexArrays(1, &dist_seams_vao);
+        dist_seams_vao = 0;
+    }
+    if (dist_seams_vbo) {
+        glDeleteBuffers(1, &dist_seams_vbo);
+        dist_seams_vbo = 0;
+    }
+    current_grid_size = 0;
+    current_tiling_mode = -1;
+    current_show_single_tile = false;
+    current_show_seams = false;
+}
+
+void Solver::precompute_distributed_noise(float r_base, float r_edge) {
+    cleanup_distributed();
+    
+    // Sample a single tile for the unmerged reference
+    base_tile_unmerged = DistributedNoise::poisson_disk_sample(r_base);
+    
+    // Precompute the Wang tiles
+    wang_tiles = DistributedNoise::precompute_wang_tiles(r_base, r_edge);
+}
+
+void Solver::update_distributed_noise(int grid_size, int tiling_mode, bool show_single_tile, bool show_seams) {
+    if (wang_tiles.empty()) return;
+
+    if (grid_size == current_grid_size && 
+        tiling_mode == current_tiling_mode && 
+        show_single_tile == current_show_single_tile && 
+        show_seams == current_show_seams &&
+        dist_points_vao != 0) {
+        return; // nothing changed
+    }
+
+    current_grid_size = grid_size;
+    current_tiling_mode = tiling_mode;
+    current_show_single_tile = show_single_tile;
+    current_show_seams = show_seams;
+
+    int w = show_single_tile ? 1 : grid_size;
+    int h = show_single_tile ? 1 : grid_size;
+    bool merged = (tiling_mode == 1);
+
+    // 1. Grid Points Generation
+    distributed_points = DistributedNoise::tile_grid(wang_tiles, w, h, merged, grid_seams, base_tile_unmerged);
+    dist_points_count = distributed_points.size();
+
+    std::vector<glm::vec3> normalized_pts;
+    for (const auto& p : distributed_points) {
+        normalized_pts.push_back(glm::vec3(p.x / w, p.y / h, 1.0f));
+    }
+
+    if (!dist_points_vbo) glGenBuffers(1, &dist_points_vbo);
+    glBindBuffer(GL_ARRAY_BUFFER, dist_points_vbo);
+    glBufferData(GL_ARRAY_BUFFER, normalized_pts.size() * sizeof(glm::vec3), normalized_pts.data(), GL_DYNAMIC_DRAW);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+
+    if (!dist_points_vao) {
+        glGenVertexArrays(1, &dist_points_vao);
+        glBindVertexArray(dist_points_vao);
+
+        // Bind circle geometry to attribute location 0
+        int circleResolution = resolution;
+        size_t bytes = (2 + circleResolution) * 2 * sizeof(float);
+        float* buf = (float*)malloc(bytes);
+        buf[0] = 0.0f;
+        buf[1] = 0.0f;
+        for (int i = 0; i <= circleResolution; ++i) {
+            float angle = 2.0f * M_PI * i / circleResolution;
+            buf[i * 2 + 0] = cos(angle);
+            buf[i * 2 + 1] = sin(angle);
+        }
+
+        GLuint circle_vbo;
+        glGenBuffers(1, &circle_vbo);
+        glBindBuffer(GL_ARRAY_BUFFER, circle_vbo);
+        glBufferData(GL_ARRAY_BUFFER, bytes, buf, GL_STATIC_DRAW);
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, 0);
+        free(buf);
+
+        // Bind instance positions to attribute location 1
+        glBindBuffer(GL_ARRAY_BUFFER, dist_points_vbo);
+        glEnableVertexAttribArray(1);
+        glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(glm::vec3), 0);
+        glVertexAttribDivisor(1, 1);
+
+        glBindVertexArray(0);
+    }
+
+    // 2. Grid Lines Generation
+    std::vector<glm::vec3> grid_lines;
+    for (int x = 0; x <= w; ++x) {
+        grid_lines.push_back(glm::vec3((float)x / w, 0.0f, 0.0f));
+        grid_lines.push_back(glm::vec3((float)x / w, 1.0f, 0.0f));
+    }
+    for (int y = 0; y <= h; ++y) {
+        grid_lines.push_back(glm::vec3(0.0f, (float)y / h, 0.0f));
+        grid_lines.push_back(glm::vec3(1.0f, (float)y / h, 0.0f));
+    }
+    dist_grid_vertices = grid_lines.size();
+
+    if (!dist_grid_vbo) glGenBuffers(1, &dist_grid_vbo);
+    glBindBuffer(GL_ARRAY_BUFFER, dist_grid_vbo);
+    glBufferData(GL_ARRAY_BUFFER, grid_lines.size() * sizeof(glm::vec3), grid_lines.data(), GL_STATIC_DRAW);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+
+    if (!dist_grid_vao) {
+        glGenVertexArrays(1, &dist_grid_vao);
+        glBindVertexArray(dist_grid_vao);
+        glBindBuffer(GL_ARRAY_BUFFER, dist_grid_vbo);
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(glm::vec3), 0);
+        glBindVertexArray(0);
+    }
+
+    // 3. Seam Lines Generation
+    std::vector<glm::vec3> seam_lines;
+    if (show_seams) {
+        for (const auto& seam : grid_seams) {
+            if (seam.vertices.size() >= 2) {
+                for (size_t i = 0; i < seam.vertices.size() - 1; ++i) {
+                    seam_lines.push_back(glm::vec3(seam.vertices[i].x / w, seam.vertices[i].y / h, 0.0f));
+                    seam_lines.push_back(glm::vec3(seam.vertices[i+1].x / w, seam.vertices[i+1].y / h, 0.0f));
+                }
+            }
+        }
+    }
+    dist_seams_vertices = seam_lines.size();
+
+    if (!dist_seams_vbo) glGenBuffers(1, &dist_seams_vbo);
+    glBindBuffer(GL_ARRAY_BUFFER, dist_seams_vbo);
+    if (!seam_lines.empty()) {
+        glBufferData(GL_ARRAY_BUFFER, seam_lines.size() * sizeof(glm::vec3), seam_lines.data(), GL_STATIC_DRAW);
+    } else {
+        glBufferData(GL_ARRAY_BUFFER, 0, nullptr, GL_STATIC_DRAW);
+    }
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+
+    if (!dist_seams_vao) {
+        glGenVertexArrays(1, &dist_seams_vao);
+        glBindVertexArray(dist_seams_vao);
+        glBindBuffer(GL_ARRAY_BUFFER, dist_seams_vbo);
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(glm::vec3), 0);
+        glBindVertexArray(0);
+    }
+}
+
+void Solver::distributed_draw(GraphModule& graphModule) {
+    if (dist_points_count == 0) return;
+
+    // Render to renderscreenStipples framebuffer
+    glBindFramebuffer(GL_FRAMEBUFFER, dataProcessor.renderscreenStipples.framebuffer);
+    glEnable(GL_DEPTH_TEST);
+    GLint viewport[4];
+    glGetIntegerv(GL_VIEWPORT, viewport);
+    glViewport(0, 0, width, height);
+    
+    // Clear screen to white (or light gray)
+    glClearColor(0.95f, 0.95f, 0.95f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+    // 1. Draw Stipples
+    glUseProgram(dataProcessor.stipples.prog);
+
+    // Scale stipple radius down based on grid size to prevent overlap
+    int w = current_show_single_tile ? 1 : current_grid_size;
+    float scale = 1.0f / w;
+    glUniform2f(glGetUniformLocation(dataProcessor.stipples.prog, "radius"),
+                graphModule.stipple_radius * sx * scale, graphModule.stipple_radius * sy * scale);
+
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, graphModule.textures.source_color_texture.id);
+    glUniform1i(glGetUniformLocation(dataProcessor.stipples.prog, "color_img"), 0);
+    glUniform1i(glGetUniformLocation(dataProcessor.stipples.prog, "use_color"), 0); // Force monochrome for noise layout visualization
+
+    glBindVertexArray(dist_points_vao);
+    glDrawArraysInstanced(GL_TRIANGLE_FAN, 0, resolution + 2, dist_points_count);
+
+    // 2. Draw Grid Lines
+    glUseProgram(graphModule.pgm_.basic);
+    // Construct ortho MVP to map [0,1]^2 to viewport space
+    // Scale by 2 and subtract 1
+    glm::mat4 orthoMVP = glm::mat4(1.0f);
+    orthoMVP[0][0] = 2.0f;
+    orthoMVP[1][1] = 2.0f;
+    orthoMVP[3][0] = -1.0f;
+    orthoMVP[3][1] = -1.0f;
+    glUniformMatrix4fv(glGetUniformLocation(graphModule.pgm_.basic, "uMVP"), 1, GL_FALSE, &orthoMVP[0][0]);
+    glUniform1f(glGetUniformLocation(graphModule.pgm_.basic, "uScaleFactor"), 1.0f);
+
+    glLineWidth(2.0f);
+    glUniform4f(glGetUniformLocation(graphModule.pgm_.basic, "uColor"), 0.4f, 0.4f, 0.4f, 1.0f);
+    glBindVertexArray(dist_grid_vao);
+    glDrawArrays(GL_LINES, 0, dist_grid_vertices);
+
+    // 3. Draw Seams
+    if (current_show_seams && dist_seams_vertices > 0) {
+        glLineWidth(3.0f);
+        glUniform4f(glGetUniformLocation(graphModule.pgm_.basic, "uColor"), 0.9f, 0.1f, 0.1f, 1.0f);
+        glBindVertexArray(dist_seams_vao);
+        glDrawArrays(GL_LINES, 0, dist_seams_vertices);
+    }
+
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glDisable(GL_DEPTH_TEST);
+    teardown(viewport);
+    CHECKGLERROR();
 }
 
 

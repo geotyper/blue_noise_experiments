@@ -7,6 +7,7 @@
 #include "iostream"
 #include "support/shaderutils.hpp"
 #include "graphmodule.hpp"
+#include "support/DistributedNoise.hpp"
 
 class Solver
 {
@@ -103,6 +104,34 @@ public:
     void stipples_draw(GraphModule &graphModule);
    void add_setup(GraphModule &graphModule);
    void draw_quad(GraphModule &graphModule);
+
+   // Distributed Noise & Wang Tiling
+   GLuint dist_points_vao = 0;
+   GLuint dist_points_vbo = 0;
+   GLsizei dist_points_count = 0;
+
+   GLuint dist_grid_vao = 0;
+   GLuint dist_grid_vbo = 0;
+   GLsizei dist_grid_vertices = 0;
+
+   GLuint dist_seams_vao = 0;
+   GLuint dist_seams_vbo = 0;
+   GLsizei dist_seams_vertices = 0;
+
+   std::vector<DistributedNoise::WangTile> wang_tiles;
+   std::vector<DistributedNoise::Point> base_tile_unmerged;
+   std::vector<DistributedNoise::SeamLine> grid_seams;
+   std::vector<glm::vec3> distributed_points;
+   
+   int current_grid_size = 0;
+   int current_tiling_mode = -1;
+   bool current_show_single_tile = false;
+   bool current_show_seams = false;
+
+   void precompute_distributed_noise(float r_base, float r_edge);
+   void update_distributed_noise(int grid_size, int tiling_mode, bool show_single_tile, bool show_seams);
+   void distributed_draw(GraphModule &graphModule);
+   void cleanup_distributed();
 };
 
 #endif // SOLVER_HPP

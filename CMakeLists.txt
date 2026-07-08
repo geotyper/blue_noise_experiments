@@ -37,6 +37,7 @@ SET(TARGET_H
     src/support/ConfigParser.h
     src/support/Icosphere.h
     src/support/NoiseSettings.h
+    src/support/DistributedNoise.hpp
 )
 
 SET(TARGET_SRC
@@ -51,6 +52,7 @@ SET(TARGET_SRC
     src/support/ConfigParser.cpp
     src/support/Icosphere.cpp
     src/support/NoiseSettings.cpp
+    src/support/DistributedNoise.cpp
 
 
     src/main.cpp

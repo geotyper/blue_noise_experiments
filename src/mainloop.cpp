@@ -99,37 +99,41 @@ bool MainLoop::RunLoop()
         //graphModule.Render(matrix_.view, matrix_.viewProj);
 
 
-        if(graphModule.runSimulation)
+        if (graphModule.show_distributed_noise)
         {
-            Step(deltatime_, interTick);
-            graphModule.nextStep=false;
-
-            solverNoise.voronoi_draw(graphModule);
-            solverNoise.sum_draw(graphModule);
-            solverNoise.feedback_draw(graphModule);
-
-            solverNoise.draw_quad(graphModule);
-
-            solverNoise.stipples_draw(graphModule);
-
-            interTick++;
+            if (graphModule.distributed_trigger_precompute)
+            {
+                solverNoise.precompute_distributed_noise(graphModule.distributed_r_base, graphModule.distributed_r_edge);
+                graphModule.distributed_trigger_precompute = false;
+                graphModule.distributed_precomputed = true;
+            }
+            
+            if (graphModule.distributed_precomputed)
+            {
+                solverNoise.update_distributed_noise(graphModule.distributed_grid_size, 
+                                                     graphModule.distributed_tiling_mode, 
+                                                     graphModule.distributed_show_single_tile, 
+                                                     graphModule.distributed_show_seams);
+                solverNoise.distributed_draw(graphModule);
+            }
         }
-
-        if(graphModule.nextStep)
+        else
         {
+            if(graphModule.runSimulation || graphModule.nextStep)
+            {
+                Step(deltatime_, interTick);
+                graphModule.nextStep=false;
 
-             Step(deltatime_, interTick);
-             graphModule.nextStep=false;
+                solverNoise.voronoi_draw(graphModule);
+                solverNoise.sum_draw(graphModule);
+                solverNoise.feedback_draw(graphModule);
 
-             solverNoise.voronoi_draw(graphModule);
-             solverNoise.sum_draw(graphModule);
-             solverNoise.feedback_draw(graphModule);
+                solverNoise.draw_quad(graphModule);
 
-             solverNoise.draw_quad(graphModule);
+                solverNoise.stipples_draw(graphModule);
 
-             solverNoise.stipples_draw(graphModule);
-
-             interTick++;
+                interTick++;
+            }
         }
 
 

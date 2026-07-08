@@ -299,6 +299,33 @@ void GraphModule::GuiRender(GLuint* tex_index)
 
         ImGui::End();
 
+        ImGui::Begin("Distributed Noise (Wang Tiles)");
+            ImGui::Checkbox("Show Distributed Noise", &show_distributed_noise);
+            if (show_distributed_noise) {
+                ImGui::Separator();
+                
+                ImGui::SliderFloat("Base Poisson Radius", &distributed_r_base, 0.015f, 0.08f, "%.3f");
+                ImGui::SliderFloat("Edge Poisson Radius", &distributed_r_edge, 0.015f, 0.08f, "%.3f");
+                
+                if (ImGui::Button("Precompute Wang Tiles")) {
+                    distributed_trigger_precompute = true;
+                    distributed_precomputed = false;
+                }
+                
+                if (distributed_precomputed) {
+                    ImGui::Separator();
+                    ImGui::RadioButton("Unmerged (Seams Visible)", &distributed_tiling_mode, 0);
+                    ImGui::RadioButton("Merged (Seamless)", &distributed_tiling_mode, 1);
+                    
+                    ImGui::SliderInt("Grid Size", &distributed_grid_size, 1, 5);
+                    ImGui::Checkbox("Show Seam Lines", &distributed_show_seams);
+                    ImGui::Checkbox("Show Single Tile Seam Construction", &distributed_show_single_tile);
+                } else {
+                    ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.5f, 1.0f), "Please precompute Wang Tiles first.");
+                }
+            }
+        ImGui::End();
+
         ImVec2 uv0 = ImVec2(10.0f/256.0f, 10.0f/256.0f);
 
         // Normalized coordinates of pixel (110,210) in a 256x256 texture.

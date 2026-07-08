@@ -216,6 +216,17 @@ public:
 
 
     GLuint texture_newLiner();
+
+    // Distributed Noise & Wang Tiling Parameters
+    bool show_distributed_noise = false;
+    int distributed_tiling_mode = 1; // 0 = Unmerged, 1 = Merged
+    int distributed_grid_size = 3;    // Grid size (e.g. 3x3)
+    bool distributed_show_seams = false;
+    bool distributed_show_single_tile = false;
+    bool distributed_precomputed = false;
+    float distributed_r_base = 0.035f;
+    float distributed_r_edge = 0.035f;
+    bool distributed_trigger_precompute = false;
 };
 
 #endif // GRAPHMODULE_HPP
