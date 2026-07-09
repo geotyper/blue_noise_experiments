@@ -589,8 +589,9 @@ void Solver::feedback_draw(GraphModule& graphModule)
     // Copy new positions back to primary buffer
     bool run_repulsion = (graphModule.show_distributed_noise && graphModule.distributed_local_repulsion) ||
                          (!graphModule.show_distributed_noise && graphModule.gpu_local_repulsion);
+    bool run_active = graphModule.stipple_active_propulsion;
 
-    if (graphModule.show_distributed_noise || run_repulsion) {
+    if (graphModule.show_distributed_noise || run_repulsion || run_active) {
         // Read old points (from pts)
         std::vector<glm::vec3> old_pts(samples);
         glBindBuffer(GL_ARRAY_BUFFER, dataProcessor.voronoi.pts);
