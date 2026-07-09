@@ -258,6 +258,14 @@ void GraphModule::GuiRender(GLuint* tex_index)
                 ImGui::SliderFloat("GPU Repulsion Force", &gpu_repulsion_force, 0.1f, 2.0f, "%.2f");
                 ImGui::SliderInt("GPU Repulsion Iterations", &gpu_repulsion_iterations, 1, 10);
             }
+            ImGui::Checkbox("Area-Constrained Repulsion", &repulsion_area_constrained);
+
+            ImGui::Separator();
+            ImGui::Checkbox("Active Self-Propelled Stipples", &stipple_active_propulsion);
+            if (stipple_active_propulsion) {
+                ImGui::SliderFloat("Propulsion Speed (v0)", &stipple_propulsion_v0, 0.0f, 0.05f, "%.4f");
+                ImGui::SliderFloat("Rotational Diffusion (Dr)", &stipple_rotational_diffusion, 0.0f, 5.0f, "%.2f");
+            }
 
             if(ImGui::Button("Next Step"))
                     nextStep=true;

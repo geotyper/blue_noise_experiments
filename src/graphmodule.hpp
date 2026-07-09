@@ -251,6 +251,14 @@ public:
     float gpu_repulsion_radius = 0.015f;
     float gpu_repulsion_force = 0.5f;
     int gpu_repulsion_iterations = 1;
+
+    // Area-Constrained / Adaptive Repulsion
+    bool repulsion_area_constrained = false;
+
+    // Active Self-Propelled Stipples
+    bool stipple_active_propulsion = false;
+    float stipple_propulsion_v0 = 0.0f;
+    float stipple_rotational_diffusion = 0.5f;
 };
 
 #endif // GRAPHMODULE_HPP

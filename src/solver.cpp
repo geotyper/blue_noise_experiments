@@ -556,6 +556,19 @@ void Solver::feedback_new(GraphModule& graphModule)
 }
 
 
+void Solver::check_stipple_angles(size_t size) {
+    if (stipple_angles.size() != size) {
+        size_t old_size = stipple_angles.size();
+        stipple_angles.resize(size);
+        std::random_device rd;
+        std::mt19937 gen(rd());
+        std::uniform_real_distribution<float> dis(0.0f, 2.0f * M_PI);
+        for (size_t i = old_size; i < size; ++i) {
+            stipple_angles[i] = dis(gen);
+        }
+    }
+}
+
 void Solver::feedback_draw(GraphModule& graphModule)
 {
     glEnable(GL_RASTERIZER_DISCARD);
@@ -604,15 +617,47 @@ void Solver::feedback_draw(GraphModule& graphModule)
             }
         }
 
-        // 2. Apply Local Repulsion if enabled
+        // 2. Apply Active Self-Propelled Stipples if enabled
+        if (graphModule.stipple_active_propulsion && !new_pts.empty()) {
+            check_stipple_angles(samples);
+
+            float dt = 0.05f;
+            float Dr = graphModule.stipple_rotational_diffusion;
+            float v0 = graphModule.stipple_propulsion_v0;
+
+            std::random_device rd;
+            std::mt19937 gen(rd());
+            std::normal_distribution<float> norm_dis(0.0f, 1.0f);
+
+            for (int i = 0; i < samples; ++i) {
+                if (graphModule.show_distributed_noise && new_pts[i].z >= 1.5f) continue; // do not move fixed boundary points
+
+                // Rotate polarization angle randomly (Brownian / rotational diffusion)
+                float noise = norm_dis(gen) * std::sqrt(2.0f * Dr * dt);
+                stipple_angles[i] += noise;
+
+                // Move stipple along polarization director
+                new_pts[i].x += cos(stipple_angles[i]) * v0;
+                new_pts[i].y += sin(stipple_angles[i]) * v0;
+                new_pts[i].x = std::clamp(new_pts[i].x, 0.0f, 1.0f);
+                new_pts[i].y = std::clamp(new_pts[i].y, 0.0f, 1.0f);
+            }
+        }
+
+        // 3. Apply Local Repulsion if enabled
         if (run_repulsion) {
             float r_rep = graphModule.show_distributed_noise ? graphModule.distributed_repulsion_radius : graphModule.gpu_repulsion_radius;
             float force_mag = graphModule.show_distributed_noise ? graphModule.distributed_repulsion_force : graphModule.gpu_repulsion_force;
             int iterations = graphModule.show_distributed_noise ? graphModule.distributed_repulsion_iterations : graphModule.gpu_repulsion_iterations;
 
+            int img_w = graphModule.textures.source_texture.width;
+            int img_h = graphModule.textures.source_texture.height;
+            const unsigned char* img_data = (const unsigned char*)graphModule.img;
+
             for (int iter = 0; iter < iterations; ++iter) {
                 std::vector<glm::vec3> relaxed_pts = new_pts;
-                float cell = r_rep;
+                float max_r = r_rep * 1.5f; // maximum local radius
+                float cell = max_r;
                 int gw = std::max(1, (int)(1.0f / cell));
                 int gh = std::max(1, (int)(1.0f / cell));
                 std::vector<std::vector<std::vector<int>>> grid(gw, std::vector<std::vector<int>>(gh));
@@ -626,6 +671,17 @@ void Solver::feedback_draw(GraphModule& graphModule)
                     if (graphModule.show_distributed_noise && new_pts[i].z >= 1.5f) continue; // do not move fixed boundary points
                     
                     glm::vec3 pi = new_pts[i];
+                    
+                    // Compute adaptive repulsion radius based on local image density (cell area proxy)
+                    float r_local = r_rep;
+                    if (graphModule.repulsion_area_constrained && img_data && img_w > 0 && img_h > 0) {
+                        int img_x = std::clamp((int)(pi.x * (img_w - 1)), 0, img_w - 1);
+                        int img_y = std::clamp((int)((1.0f - pi.y) * (img_h - 1)), 0, img_h - 1);
+                        float intensity = img_data[img_y * img_w + img_x] / 255.0f;
+                        float local_density = graphModule.dark_background ? intensity : (1.0f - intensity);
+                        r_local = r_rep * (1.5f - 1.0f * local_density);
+                    }
+                    
                     int gx = std::clamp((int)(pi.x / cell), 0, gw - 1);
                     int gy = std::clamp((int)(pi.y / cell), 0, gh - 1);
                     
@@ -639,8 +695,8 @@ void Solver::feedback_draw(GraphModule& graphModule)
                                     if (idx == i) continue;
                                     glm::vec3 pj = new_pts[idx];
                                     float d = glm::distance(glm::vec2(pi.x, pi.y), glm::vec2(pj.x, pj.y));
-                                    if (d < r_rep && d > 1e-6f) {
-                                        float push = (1.0f - d / r_rep) * force_mag;
+                                    if (d < r_local && d > 1e-6f) {
+                                        float push = (1.0f - d / r_local) * force_mag;
                                         force += glm::normalize(glm::vec3(pi.x - pj.x, pi.y - pj.y, 0.0f)) * push;
                                     }
                                 }
